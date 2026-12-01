@@ -61,6 +61,7 @@ export default function AdminDashboard() {
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
 
   const [tab, setTab] = useState<"ORDERS" | "PRICES" | "SECURITY">("ORDERS");
   const [products, setProducts] = useState<Product[]>([]);
@@ -74,20 +75,21 @@ export default function AdminDashboard() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Change Password state
   const [currentPinInput, setCurrentPinInput] = useState("");
   const [newPinInput, setNewPinInput] = useState("");
   const [confirmPinInput, setConfirmPinInput] = useState("");
   const [updatingPin, setUpdatingPin] = useState(false);
 
-  const loadPin = async () => {
+  const loadPin = async (): Promise<string> => {
     const { data } = await supabase
       .from("admin_settings")
       .select("pin_code")
       .eq("id", 1)
-      .single();
-    if (data?.pin_code) {
-      setAdminPin(data.pin_code);
-    }
+      .maybeSingle();
+    const latestPin = data?.pin_code || DEFAULT_PIN;
+    setAdminPin(latestPin);
+    return latestPin;
   };
 
   const fetchData = async () => {
@@ -129,8 +131,11 @@ export default function AdminDashboard() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    await loadPin();
-    if (pinInput === adminPin) {
+    setLoggingIn(true);
+    const latestPin = await loadPin();
+    setLoggingIn(false);
+
+    if (pinInput.trim() === latestPin) {
       setUnlocked(true);
       setPinError(false);
     } else {
@@ -268,7 +273,9 @@ export default function AdminDashboard() {
     }
 
     if (!deletedRows || deletedRows.length === 0) {
-      showError("Order was not deleted in Supabase. Check DELETE policy on public.orders.");
+      showError(
+        "Order was not deleted in Supabase. Check the DELETE policy on public.orders."
+      );
       return;
     }
 
@@ -278,7 +285,8 @@ export default function AdminDashboard() {
 
   const handleChangePin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (currentPinInput !== adminPin) {
+    const latestPin = await loadPin();
+    if (currentPinInput.trim() !== latestPin) {
       showError("Current password is incorrect.");
       return;
     }
@@ -286,7 +294,7 @@ export default function AdminDashboard() {
       showError("New password must be at least 4 characters.");
       return;
     }
-    if (newPinInput !== confirmPinInput) {
+    if (newPinInput.trim() !== confirmPinInput.trim()) {
       showError("New password and confirmation do not match.");
       return;
     }
@@ -295,8 +303,7 @@ export default function AdminDashboard() {
     const nextPin = newPinInput.trim();
     const { error } = await supabase
       .from("admin_settings")
-      .update({ pin_code: nextPin, updated_at: new Date().toISOString() })
-      .eq("id", 1);
+      .upsert({ id: 1, pin_code: nextPin, updated_at: new Date().toISOString() });
 
     setUpdatingPin(false);
     if (error) {
@@ -335,9 +342,10 @@ export default function AdminDashboard() {
           {pinError && <p className="text-xs text-red-600">Incorrect password. Try again.</p>}
           <button
             type="submit"
-            className="w-full bg-emerald-800 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl transition"
+            disabled={loggingIn}
+            className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition"
           >
-            Unlock Dashboard
+            {loggingIn ? "Checking..." : "Unlock Dashboard"}
           </button>
         </form>
       </div>
@@ -346,6 +354,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-stone-50">
+      {/* Admin Header */}
       <header className="bg-emerald-900 text-white px-4 py-4 shadow">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -389,6 +398,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        {/* Navigation Tabs */}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -428,6 +438,7 @@ export default function AdminDashboard() {
           </button>
         </div>
 
+        {/* ORDERS TAB */}
         {tab === "ORDERS" && (
           <div className="space-y-4">
             {orders.length === 0 ? (
@@ -530,6 +541,7 @@ export default function AdminDashboard() {
                               disabled={clearingOrderId === order.id}
                               onClick={() => clearDeliveredOrder(order)}
                               className="bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition"
+                              title="Permanently delete completed order"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               {clearingOrderId === order.id ? "Clearing..." : "Clear Order"}
@@ -573,6 +585,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        {/* NAMES, PRICES & STOCK TAB */}
         {tab === "PRICES" && (
           <div className="grid sm:grid-cols-2 gap-4">
             {products.map((product) => {
@@ -659,6 +672,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        {/* CHANGE PASSWORD TAB */}
         {tab === "SECURITY" && (
           <div className="max-w-md bg-white rounded-2xl border border-stone-200 p-5 shadow-sm">
             <form onSubmit={handleChangePin} className="space-y-4">
@@ -667,7 +681,7 @@ export default function AdminDashboard() {
                 <h2 className="font-bold text-base">Change Admin Password</h2>
               </div>
               <p className="text-xs text-stone-500">
-                Update the password used to unlock your admin dashboard.
+                Update the password used to unlock your CHOP2DOOR admin dashboard.
               </p>
 
               <div>
