@@ -50,63 +50,91 @@ const MOMO_NETWORK = "Telecel Cash / MTN MoMo";
 const MOMO_NUMBER = "0506680765";
 const MOMO_ACCOUNT_NAME = "CHOP2DOOR";
 
-// Real-world foodstuff photos matched automatically by item name (overridden if admin uploads a custom photo)
-function getFoodstuffPhoto(product: Product): string {
+// Matches real-world Ghanaian market photos dynamically whenever product name or selected variety changes
+function getGhanaMarketPhoto(product: Product, activeVariety?: string): string {
   if (product.image_url) return product.image_url;
-  const n = product.name.toLowerCase();
 
-  if (n.includes("maize") || n.includes("corn"))
-    return "https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("bambara"))
-    return "https://images.unsplash.com/photo-1515543904379-3d757afe72e4?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("soya") || n.includes("soy"))
-    return "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("bean"))
-    return "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("millet") || n.includes("tombrown") || n.includes("wheat"))
-    return "https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("gari"))
-    return "https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("rice"))
-    return "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("agushie") || n.includes("akatiwa") || n.includes("werewere") || n.includes("groundnut"))
-    return "https://images.unsplash.com/photo-1567892320421-1c657571ea4a?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("konkonte") || n.includes("cassava"))
-    return "https://images.unsplash.com/photo-1598511757337-fe2cafc31ba0?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("yam") || n.includes("cocoyam"))
-    return "https://images.unsplash.com/photo-1596097635121-14b63b7a0c19?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("plantain"))
-    return "https://images.unsplash.com/photo-1603833665858-e61d17a86224?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("potato"))
-    return "https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("tomato"))
-    return "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("pepper"))
-    return "https://images.unsplash.com/photo-1588252303782-cb80119abd6d?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("onion"))
-    return "https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("okro") || n.includes("okra"))
-    return "https://images.unsplash.com/photo-1425543103986-22abb7d7e8d2?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("garden egg") || n.includes("aubergine"))
-    return "https://images.unsplash.com/photo-1615484477778-ca3b77940c25?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("kontomire") || n.includes("spinach") || n.includes("cabbage") || n.includes("vegetable"))
-    return "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("fish") || n.includes("kako") || n.includes("koobi") || n.includes("momoni") || n.includes("tilapia") || n.includes("herring"))
-    return "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("chicken"))
-    return "https://images.unsplash.com/photo-1587593810167-a84920ea0781?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("beef") || n.includes("meat") || n.includes("goat"))
-    return "https://images.unsplash.com/photo-1603048297172-c92544798d5a?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("palm oil"))
-    return "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("oil") || n.includes("frytol"))
-    return "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("sobolo") || n.includes("zomkom") || n.includes("brukina"))
-    return "https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=600&q=80";
-  if (n.includes("sugar") || n.includes("salt"))
-    return "https://images.unsplash.com/photo-1581441363689-1f3c3c414635?auto=format&fit=crop&w=600&q=80";
+  const query = `${product.name} ${activeVariety || ""}`.toLowerCase();
 
-  return "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80";
+  // Grains, Cereals & Legumes
+  if (query.includes("yellow maize") || query.includes("yellow corn"))
+    return "https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("white maize") || query.includes("white corn") || query.includes("maize") || query.includes("corn"))
+    return "https://images.unsplash.com/photo-1601593768799-76d6d282e3bf?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("bambara"))
+    return "https://images.unsplash.com/photo-1515543904379-3d757afe72e4?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("soya") || query.includes("soy"))
+    return "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("red bean") || query.includes("niger") || query.includes("walewale") || query.includes("burkina") || query.includes("bean"))
+    return "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("millet") || query.includes("tombrown") || query.includes("wheat"))
+    return "https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("gari"))
+    return "https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("rice"))
+    return "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=80";
+
+  // Seeds, Nuts & Flours
+  if (query.includes("groundnut") || query.includes("peanut"))
+    return "https://images.unsplash.com/photo-1567892320421-1c657571ea4a?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("agushie") || query.includes("akatiwa") || query.includes("werewere") || query.includes("melon"))
+    return "https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("konkonte") || query.includes("cassava"))
+    return "https://images.unsplash.com/photo-1598511757337-fe2cafc31ba0?auto=format&fit=crop&w=700&q=80";
+
+  // Tubers & Plantain
+  if (query.includes("yam") || query.includes("cocoyam"))
+    return "https://images.unsplash.com/photo-1596097635121-14b63b7a0c19?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("plantain"))
+    return "https://images.unsplash.com/photo-1603833665858-e61d17a86224?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("potato"))
+    return "https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=700&q=80";
+
+  // Fresh Market Vegetables
+  if (query.includes("tomato"))
+    return "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("pepper") || query.includes("scotch") || query.includes("kpakpo"))
+    return "https://images.unsplash.com/photo-1588252303782-cb80119abd6d?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("onion") || query.includes("shallot"))
+    return "https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("okro") || query.includes("okra"))
+    return "https://images.unsplash.com/photo-1425543103986-22abb7d7e8d2?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("garden egg") || query.includes("aubergine") || query.includes("eggplant"))
+    return "https://images.unsplash.com/photo-1615484477778-ca3b77940c25?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("kontomire") || query.includes("spinach") || query.includes("ayoyo") || query.includes("gboma"))
+    return "https://images.unsplash.com/photo-1576045057995-568f588f82fb?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("cabbage") || query.includes("lettuce"))
+    return "https://images.unsplash.com/photo-1594282486552-05b4d80fbb9f?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("carrot"))
+    return "https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("ginger") || query.includes("garlic"))
+    return "https://images.unsplash.com/photo-1615485500704-8e990f9900f7?auto=format&fit=crop&w=700&q=80";
+
+  // Smoked, Salted & Fresh Fish / Meat
+  if (query.includes("kako") || query.includes("koobi") || query.includes("momoni") || query.includes("smoked") || query.includes("herring") || query.includes("amani"))
+    return "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("tilapia") || query.includes("fish") || query.includes("red fish") || query.includes("mackerel"))
+    return "https://images.unsplash.com/photo-1534604973900-c43ab4c2e0ab?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("chicken") || query.includes("poultry") || query.includes("hen"))
+    return "https://images.unsplash.com/photo-1587593810167-a84920ea0781?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("beef") || query.includes("meat") || query.includes("goat") || query.includes("cowhide") || query.includes("wele"))
+    return "https://images.unsplash.com/photo-1603048297172-c92544798d5a?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("egg"))
+    return "https://images.unsplash.com/photo-1582722872445-44dc5f7e3c8f?auto=format&fit=crop&w=700&q=80";
+
+  // Oils, Drinks & Pantry Staples
+  if (query.includes("palm oil") || query.includes("zomi"))
+    return "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("oil") || query.includes("frytol") || query.includes("vegetable oil"))
+    return "https://images.unsplash.com/photo-1620706857370-e1b9770e8bb1?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("sobolo") || query.includes("hibiscus"))
+    return "https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("brukina") || query.includes("zomkom"))
+    return "https://images.unsplash.com/photo-1553530666-ba11a7da3888?auto=format&fit=crop&w=700&q=80";
+  if (query.includes("sugar") || query.includes("salt"))
+    return "https://images.unsplash.com/photo-1581441363689-1f3c3c414635?auto=format&fit=crop&w=700&q=80";
+
+  return "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=700&q=80";
 }
 
 export default function Chop2DoorStore() {
@@ -116,18 +144,15 @@ export default function Chop2DoorStore() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Filters & Modals
   const [selectedCategory, setSelectedCategory] = useState<number | "ALL">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [showGuide, setShowGuide] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
 
-  // Product Customization State per card
   const [selectedVarieties, setSelectedVarieties] = useState<Record<number, string>>({});
   const [selectedPreps, setSelectedPreps] = useState<Record<number, string>>({});
   const [selectedVariants, setSelectedVariants] = useState<Record<number, number>>({});
 
-  // Cart & Checkout State
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -139,7 +164,6 @@ export default function Chop2DoorStore() {
   const [copiedMomo, setCopiedMomo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // GPS & Google Maps State
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locatingGps, setLocatingGps] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -486,7 +510,7 @@ export default function Chop2DoorStore() {
           </div>
         </div>
 
-        {/* Product Grid With Real-World Photos */}
+        {/* Product Grid With Live-Updating Market Photos */}
         {loading ? (
           <div className="text-center py-20 text-stone-500">Loading fresh market catalog...</div>
         ) : (
@@ -497,6 +521,9 @@ export default function Chop2DoorStore() {
               );
               const activeVariantId = selectedVariants[product.id] || sortedVariants[0]?.id;
               const activeVariant = sortedVariants.find((v) => v.id === activeVariantId);
+              const currentVariety = product.varieties?.length
+                ? selectedVarieties[product.id] || product.varieties[0]
+                : "";
 
               return (
                 <div
@@ -506,12 +533,11 @@ export default function Chop2DoorStore() {
                   }`}
                 >
                   <div>
-                    {/* Real-world foodstuff photo banner */}
                     <div className="relative h-44 w-full bg-stone-100 overflow-hidden">
                       <img
-                        src={getFoodstuffPhoto(product)}
+                        src={getGhanaMarketPhoto(product, currentVariety)}
                         alt={product.name}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover transition-all duration-300"
                       />
                       {!product.in_stock ? (
                         <span className="absolute top-3 right-3 bg-red-600 text-white font-bold text-xs px-2.5 py-1 rounded-lg shadow">
@@ -542,7 +568,7 @@ export default function Chop2DoorStore() {
                           </label>
                           <select
                             disabled={!product.in_stock}
-                            value={selectedVarieties[product.id] || product.varieties[0]}
+                            value={currentVariety}
                             onChange={(e) =>
                               setSelectedVarieties((prev) => ({ ...prev, [product.id]: e.target.value }))
                             }
@@ -693,7 +719,6 @@ export default function Chop2DoorStore() {
                 </p>
               ) : (
                 <>
-                  {/* Basket Items */}
                   <div className="space-y-3">
                     {cart.map((item) => (
                       <div
