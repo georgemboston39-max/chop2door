@@ -422,7 +422,7 @@ export default function Chop2DoorStore() {
           </div>
         </div>
 
-        {/* Clean Photo-Free Product Grid */}
+        {/* Product Grid (Text & Dropdowns Only — No Item Pictures) */}
         {loading ? (
           <div className="text-center py-20 text-stone-500">Loading fresh market catalog...</div>
         ) : (
@@ -576,4 +576,312 @@ export default function Chop2DoorStore() {
 
       {/* Measurement Guide Modal */}
       {showGuide && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-lg">CHOP2DOOR Measurement Size Guide</h3>
+              <button onClick={() => setShowGuide(false)} className="p-1 rounded-lg hover:bg-stone-100">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <img
+              src="/images/measurements.jpg"
+              alt="Measurement guide showing 1/2 Cup, 1 Cup, Olunka, and Rubber Bowl"
+              className="w-full rounded-xl object-contain max-h-[65vh]"
+            />
+            <p className="text-sm text-stone-600">
+              Use this visual reference when selecting <strong>½ Cup</strong>, <strong>1 Cup</strong>,{" "}
+              <strong>Olunka</strong>, or <strong>Rubber Bowl</strong> sizes.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-Over WhatsApp & GPS Checkout Drawer */}
+      {cartOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex justify-end">
+          <div className="bg-white w-full max-w-md h-full flex flex-col justify-between overflow-y-auto">
+            <div className="p-5 border-b border-stone-200 flex items-center justify-between sticky top-0 bg-white z-10">
+              <div className="flex items-center gap-2">
+                <ShoppingBasket className="w-5 h-5 text-emerald-800" />
+                <h3 className="font-bold text-lg">Your Market Basket</h3>
+              </div>
+              <button onClick={() => setCartOpen(false)} className="p-1.5 rounded-lg hover:bg-stone-100">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 flex-1 space-y-6">
+              {cart.length === 0 ? (
+                <p className="text-center text-stone-500 py-12">
+                  Your market basket is empty. Add foodstuffs to begin your order!
+                </p>
+              ) : (
+                <>
+                  <div className="space-y-3">
+                    {cart.map((item) => (
+                      <div
+                        key={item.key}
+                        className="flex items-center justify-between gap-3 bg-stone-50 p-3 rounded-xl border border-stone-200"
+                      >
+                        <div className="flex-1">
+                          <p className="font-bold text-sm text-stone-900">{item.productName}</p>
+                          <p className="text-xs text-stone-500">
+                            {[item.variety, item.prepService, item.unitLabel].filter(Boolean).join(" • ")}
+                          </p>
+                          <p className="text-xs font-bold text-emerald-800 mt-1">
+                            GH₵ {(item.priceGhc * item.quantity).toFixed(2)}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => updateQty(item.key, -1)}
+                            className="p-1.5 bg-white border border-stone-200 rounded-lg hover:bg-stone-100"
+                          >
+                            {item.quantity === 1 ? (
+                              <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                            ) : (
+                              <Minus className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <span className="w-6 text-center text-sm font-bold">{item.quantity}</span>
+                          <button
+                            onClick={() => updateQty(item.key, 1)}
+                            className="p-1.5 bg-white border border-stone-200 rounded-lg hover:bg-stone-100"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Step 1: MoMo Payment Instructions Card */}
+                  <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-2.5">
+                    <div className="flex items-center gap-2 text-amber-900 font-extrabold text-sm">
+                      <Smartphone className="w-4 h-4 text-amber-700" />
+                      <span>Step 1: Send MoMo Payment First</span>
+                    </div>
+                    <p className="text-xs text-amber-900/90 leading-relaxed">
+                      Send <strong>GH₵ {subtotal.toFixed(2)}</strong> via Mobile Money before submitting your
+                      order. Orders proceed to market shopping once payment is confirmed.
+                    </p>
+                    <div className="bg-white rounded-xl p-3 border border-amber-200 space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-stone-500">Network:</span>
+                        <span className="font-bold text-stone-900">{MOMO_NETWORK}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-stone-500">MoMo Number:</span>
+                        <button
+                          type="button"
+                          onClick={copyMomoNumber}
+                          className="font-extrabold text-emerald-800 flex items-center gap-1 hover:underline"
+                        >
+                          <span>{MOMO_NUMBER}</span>
+                          {copiedMomo ? (
+                            <Check className="w-3.5 h-3.5 text-green-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-stone-500">Account Name:</span>
+                        <span className="font-bold text-stone-900">{MOMO_ACCOUNT_NAME}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Step 2: Delivery, GPS & Payment Proof Form */}
+                  <form id="whatsapp-checkout" onSubmit={handleWhatsAppOrder} className="space-y-3 pt-1">
+                    <h4 className="font-bold text-sm text-stone-800">Step 2: Payment Proof & Delivery Location</h4>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1">
+                        Upload MoMo Payment Screenshot (or send on WhatsApp)
+                      </label>
+                      <label className="flex items-center justify-center gap-2 w-full border-2 border-dashed border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50 rounded-xl px-3 py-3 text-xs font-semibold text-emerald-900 cursor-pointer transition">
+                        <Upload className="w-4 h-4 text-emerald-700" />
+                        <span>
+                          {screenshotFile
+                            ? `Selected: ${screenshotFile.name}`
+                            : "Tap to attach MoMo receipt screenshot"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => setScreenshotFile(e.target.files?.[0] || null)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1">
+                        MoMo Transaction ID (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 29481048219"
+                        value={momoTxId}
+                        onChange={(e) => setMomoTxId(e.target.value)}
+                        className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1">Your Name *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Kwame Mensah"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1">
+                        Phone / WhatsApp Number *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="e.g. 024XXXXXXX"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1">
+                        <MapPin className="w-3.5 h-3.5 inline mr-1" />
+                        Cape Coast Delivery Area *
+                      </label>
+                      <select
+                        value={selectedZone}
+                        onChange={(e) => setSelectedZone(e.target.value)}
+                        className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2 bg-white"
+                      >
+                        {zones.map((z) => (
+                          <option key={z.id} value={z.zone_name}>
+                            {z.zone_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1">
+                        House / Office Landmark
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Near UCC Old Site Gate / Blue Kiosk"
+                        value={landmark}
+                        onChange={(e) => setLandmark(e.target.value)}
+                        className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2"
+                      />
+                    </div>
+
+                    {/* GPS Pin & Live Google Map Preview */}
+                    <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-stone-700">Exact Delivery Pin (GPS)</span>
+                        <button
+                          type="button"
+                          onClick={captureGpsLocation}
+                          disabled={locatingGps}
+                          className="bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition"
+                        >
+                          <Navigation className="w-3.5 h-3.5" />
+                          {locatingGps
+                            ? "Locating..."
+                            : gpsCoords
+                            ? "GPS Pin Captured ✓"
+                            : "Pin My Exact Location"}
+                        </button>
+                      </div>
+
+                      {gpsError && <p className="text-[11px] text-red-600">{gpsError}</p>}
+
+                      {gpsCoords && (
+                        <p className="text-[11px] text-emerald-800 font-medium">
+                          Coordinates: {gpsCoords.lat.toFixed(5)}, {gpsCoords.lng.toFixed(5)}
+                        </p>
+                      )}
+
+                      <div className="rounded-lg overflow-hidden border border-stone-200 h-36 w-full">
+                        <iframe
+                          title="Delivery Location Map"
+                          src={mapEmbedUrl}
+                          className="w-full h-full border-0"
+                          loading="lazy"
+                        />
+                      </div>
+
+                      <a
+                        href={googleMapsLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Preview in Google Maps
+                      </a>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-600 mb-1">
+                        <Clock className="w-3.5 h-3.5 inline mr-1" />
+                        Preferred Delivery Time
+                      </label>
+                      <select
+                        value={deliveryWindow}
+                        onChange={(e) => setDeliveryWindow(e.target.value)}
+                        className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2 bg-white"
+                      >
+                        <option>4:00 PM – 6:00 PM</option>
+                        <option>6:00 PM – 8:00 PM (After Work)</option>
+                        <option>8:00 PM – 9:30 PM (Late Evening)</option>
+                        <option>Next Morning (7:00 AM – 9:00 AM)</option>
+                      </select>
+                    </div>
+                  </form>
+                </>
+              )}
+            </div>
+
+            {cart.length > 0 && (
+              <div className="p-5 border-t border-stone-200 bg-stone-50 space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-stone-600">Foodstuffs Subtotal</span>
+                  <span className="text-xl font-extrabold text-emerald-900">
+                    GH₵ {subtotal.toFixed(2)}
+                  </span>
+                </div>
+                <button
+                  type="submit"
+                  form="whatsapp-checkout"
+                  disabled={submitting}
+                  className="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-lg transition"
+                >
+                  <MessageCircle className="w-5 h-5" />
+                  {submitting ? "Uploading & Opening WhatsApp..." : "Send Order & Receipt via WhatsApp"}
+                </button>
+                <p className="text-[11px] text-center text-stone-500 flex items-center justify-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />
+                  Attach your MoMo screenshot in WhatsApp if you didn&apos;t upload above
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
