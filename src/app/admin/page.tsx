@@ -1,0 +1,439 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import {
+  Lock,
+  Save,
+  Package,
+  ClipboardList,
+  CheckCircle2,
+  RefreshCw,
+  ArrowLeft,
+  ShieldCheck,
+  ExternalLink,
+  AlertCircle,
+} from "lucide-react";
+import Link from "next/link";
+
+type Variant = { id: number; product_id: number; unit_label: string; price_ghc: number };
+type Product = {
+  id: number;
+  name: string;
+  notes: string | null;
+  in_stock: boolean;
+  product_variants: Variant[];
+};
+type Order = {
+  id: number;
+  order_code: string;
+  customer_name: string;
+  customer_phone: string;
+  delivery_zone: string;
+  landmark: string | null;
+  delivery_window: string;
+  items_summary: Array<{
+    productName: string;
+    variety?: string;
+    prepService?: string;
+    unitLabel: string;
+    priceGhc: number;
+    quantity: number;
+  }>;
+  subtotal_ghc: number;
+  status: string;
+  momo_transaction_id: string | null;
+  payment_screenshot_url: string | null;
+  payment_confirmed: boolean;
+  created_at: string;
+};
+
+const ADMIN_PIN = "2026";
+
+export default function AdminDashboard() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState(false);
+
+  const [tab, setTab] = useState<"ORDERS" | "PRICES">("ORDERS");
+  const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [editedPrices, setEditedPrices] = useState<Record<number, string>>({});
+  const [savingId, setSavingId] = useState<number | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [{ data: prods }, { data: ords }] = await Promise.all([
+      supabase.from("products").select("*, product_variants(*)").order("name"),
+      supabase.from("orders").select("*").order("created_at", { ascending: false }),
+    ]);
+
+    if (prods) {
+      setProducts(prods);
+      const priceMap: Record<number, string> = {};
+      prods.forEach((p: Product) => {
+        p.product_variants?.forEach((v) => {
+          priceMap[v.id] = String(v.price_ghc);
+        });
+      });
+      setEditedPrices(priceMap);
+    }
+    if (ords) setOrders(ords);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    if (unlocked) fetchData();
+  }, [unlocked]);
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinInput === ADMIN_PIN) {
+      setUnlocked(true);
+      setPinError(false);
+    } else {
+      setPinError(true);
+    }
+  };
+
+  const notify = (msg: string) => {
+    setStatusMessage(msg);
+    setTimeout(() => setStatusMessage(null), 3500);
+  };
+
+  const saveVariantPrice = async (variantId: number) => {
+    const newPrice = parseFloat(editedPrices[variantId]);
+    if (isNaN(newPrice) || newPrice < 0) return;
+
+    setSavingId(variantId);
+    const { error } = await supabase
+      .from("product_variants")
+      .update({ price_ghc: newPrice })
+      .eq("id", variantId);
+
+    setSavingId(null);
+    if (!error) {
+      notify("Price updated successfully!");
+      fetchData();
+    }
+  };
+
+  const toggleStock = async (product: Product) => {
+    const nextStock = !product.in_stock;
+    const { error } = await supabase
+      .from("products")
+      .update({ in_stock: nextStock })
+      .eq("id", product.id);
+
+    if (!error) {
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
+      );
+      notify(`${product.name} marked as ${nextStock ? "In Stock" : "Out of Stock"}`);
+    }
+  };
+
+  const confirmPaymentReceived = async (order: Order) => {
+    const { error } = await supabase
+      .from("orders")
+      .update({ payment_confirmed: true, status: "Payment Confirmed - Ready to Shop" })
+      .eq("id", order.id);
+
+    if (!error) {
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? { ...o, payment_confirmed: true, status: "Payment Confirmed - Ready to Shop" }
+            : o
+        )
+      );
+      notify(`Payment confirmed for ${order.order_code}! Order unlocked for fulfillment.`);
+    }
+  };
+
+  const updateOrderStatus = async (orderId: number, newStatus: string) => {
+    const { error } = await supabase
+      .from("orders")
+      .update({ status: newStatus })
+      .eq("id", orderId);
+
+    if (!error) {
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+      );
+      notify(`Order moved to: ${newStatus}`);
+    }
+  };
+
+  if (!unlocked) {
+    return (
+      <div className="min-h-screen bg-stone-100 flex items-center justify-center p-4">
+        <form
+          onSubmit={handleLogin}
+          className="bg-white rounded-2xl shadow-md border border-stone-200 p-6 w-full max-w-sm space-y-4"
+        >
+          <div className="flex items-center gap-2 text-emerald-800">
+            <Lock className="w-5 h-5" />
+            <h1 className="font-extrabold text-lg">CHOP2DOOR Admin</h1>
+          </div>
+          <p className="text-xs text-stone-500">
+            Enter your admin PIN to verify MoMo payments, update prices, and manage orders.
+          </p>
+          <input
+            type="password"
+            placeholder="Enter PIN (2026)"
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value)}
+            className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+          />
+          {pinError && <p className="text-xs text-red-600">Incorrect PIN. Try again.</p>}
+          <button
+            type="submit"
+            className="w-full bg-emerald-800 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl transition"
+          >
+            Unlock Dashboard
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-stone-50">
+      {/* Admin Header */}
+      <header className="bg-emerald-900 text-white px-4 py-4 shadow">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-extrabold">CHOP2DOOR • Owner Dashboard</h1>
+            <p className="text-xs text-emerald-200">Confirm MoMo receipts, manage prices & fulfill orders</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={fetchData}
+              className="flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 text-xs font-semibold px-3 py-2 rounded-lg"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <Link
+              href="/"
+              className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold px-3 py-2 rounded-lg"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              View Store
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+        {statusMessage && (
+          <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+            {statusMessage}
+          </div>
+        )}
+
+        {/* Navigation Tabs */}
+        <div className="flex gap-2">
+          <button
+            onClick={() => setTab("ORDERS")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition ${
+              tab === "ORDERS"
+                ? "bg-emerald-800 text-white"
+                : "bg-white border border-stone-200 text-stone-700"
+            }`}
+          >
+            <ClipboardList className="w-4 h-4" />
+            Customer Orders ({orders.length})
+          </button>
+          <button
+            onClick={() => setTab("PRICES")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition ${
+              tab === "PRICES"
+                ? "bg-emerald-800 text-white"
+                : "bg-white border border-stone-200 text-stone-700"
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            Prices & Stock ({products.length})
+          </button>
+        </div>
+
+        {/* ORDERS TAB */}
+        {tab === "ORDERS" && (
+          <div className="space-y-4">
+            {orders.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center text-stone-500 text-sm">
+                No customer orders recorded yet.
+              </div>
+            ) : (
+              orders.map((order) => (
+                <div
+                  key={order.id}
+                  className={`bg-white rounded-2xl border p-5 shadow-sm space-y-3 ${
+                    order.payment_confirmed ? "border-emerald-200" : "border-amber-300"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                    <div>
+                      <span className="font-extrabold text-emerald-900 mr-2">{order.order_code}</span>
+                      <span className="font-bold text-stone-900">{order.customer_name}</span>
+                      <span className="text-xs text-stone-500 ml-2">({order.customer_phone})</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-extrabold text-sm text-stone-900">
+                        GH₵ {Number(order.subtotal_ghc).toFixed(2)}
+                      </span>
+                      {order.payment_confirmed ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          MoMo Verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          Awaiting MoMo Verification
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Payment Verification Box */}
+                  <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-1 text-xs">
+                      <p className="text-stone-700">
+                        <strong>MoMo Txn ID:</strong>{" "}
+                        {order.momo_transaction_id || "Not entered (check WhatsApp screenshot)"}
+                      </p>
+                      {order.payment_screenshot_url ? (
+                        <a
+                          href={order.payment_screenshot_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-emerald-800 font-bold hover:underline"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          View Uploaded MoMo Screenshot
+                        </a>
+                      ) : (
+                        <p className="text-stone-500">
+                          No screenshot uploaded on website (customer will send on WhatsApp).
+                        </p>
+                      )}
+                    </div>
+
+                    {!order.payment_confirmed ? (
+                      <button
+                        onClick={() => confirmPaymentReceived(order)}
+                        className="bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow transition"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        Confirm Payment Received
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-stone-500">Fulfillment Stage:</span>
+                        <select
+                          value={order.status}
+                          onChange={(e) => updateOrderStatus(order.id, e.target.value)}
+                          className="text-xs font-bold border border-emerald-300 rounded-lg px-2.5 py-1.5 bg-emerald-50 text-emerald-950"
+                        >
+                          <option value="Payment Confirmed - Ready to Shop">
+                            Payment Confirmed - Ready to Shop
+                          </option>
+                          <option value="Shopping at Market">Shopping at Market</option>
+                          <option value="Out for Delivery">Out for Delivery</option>
+                          <option value="Delivered">Delivered</option>
+                          <option value="Cancelled">Cancelled</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-stone-600">
+                    <strong>Area:</strong> {order.delivery_zone}
+                    {order.landmark ? ` • ${order.landmark}` : ""} | <strong>Slot:</strong>{" "}
+                    {order.delivery_window}
+                  </p>
+
+                  <ul className="text-xs text-stone-700 space-y-1 bg-stone-50 p-3 rounded-xl">
+                    {order.items_summary?.map((item, i) => (
+                      <li key={i}>
+                        • <strong>{item.productName}</strong>{" "}
+                        {[item.variety, item.prepService].filter(Boolean).join(" | ")} —{" "}
+                        {item.unitLabel} × {item.quantity} (GH₵{" "}
+                        {(item.priceGhc * item.quantity).toFixed(2)})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* PRICES & STOCK TAB */}
+        {tab === "PRICES" && (
+          <div className="grid sm:grid-cols-2 gap-4">
+            {products.map((product) => (
+              <div
+                key={product.id}
+                className="bg-white rounded-2xl border border-stone-200 p-4 shadow-sm space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-stone-900">{product.name}</h3>
+                  <button
+                    onClick={() => toggleStock(product)}
+                    className={`text-xs font-bold px-2.5 py-1 rounded-lg transition ${
+                      product.in_stock
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-red-100 text-red-700"
+                    }`}
+                  >
+                    {product.in_stock ? "In Stock" : "Out of Stock"}
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {[...(product.product_variants || [])]
+                    .sort((a, b) => a.price_ghc - b.price_ghc)
+                    .map((variant) => (
+                      <div key={variant.id} className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-stone-600 flex-1">{variant.unit_label}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs text-stone-400">GH₵</span>
+                          <input
+                            type="number"
+                            step="0.50"
+                            value={editedPrices[variant.id] ?? variant.price_ghc}
+                            onChange={(e) =>
+                              setEditedPrices((prev) => ({
+                                ...prev,
+                                [variant.id]: e.target.value,
+                              }))
+                            }
+                            className="w-20 text-xs font-bold border border-stone-300 rounded-lg px-2 py-1.5 text-right"
+                          />
+                          <button
+                            onClick={() => saveVariantPrice(variant.id)}
+                            disabled={savingId === variant.id}
+                            className="bg-emerald-800 hover:bg-emerald-700 text-white p-1.5 rounded-lg"
+                            title="Save price"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
