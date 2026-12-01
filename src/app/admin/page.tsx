@@ -74,7 +74,6 @@ export default function AdminDashboard() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Change Password / PIN state
   const [currentPinInput, setCurrentPinInput] = useState("");
   const [newPinInput, setNewPinInput] = useState("");
   const [confirmPinInput, setConfirmPinInput] = useState("");
@@ -269,9 +268,7 @@ export default function AdminDashboard() {
     }
 
     if (!deletedRows || deletedRows.length === 0) {
-      showError(
-        "Order was not deleted in Supabase. Run the SQL policy fix for DELETE on public.orders first."
-      );
+      showError("Order was not deleted in Supabase. Check DELETE policy on public.orders.");
       return;
     }
 
@@ -282,15 +279,15 @@ export default function AdminDashboard() {
   const handleChangePin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (currentPinInput !== adminPin) {
-      showError("Current password/PIN is incorrect.");
+      showError("Current password is incorrect.");
       return;
     }
     if (newPinInput.trim().length < 4) {
-      showError("New password/PIN must be at least 4 characters.");
+      showError("New password must be at least 4 characters.");
       return;
     }
     if (newPinInput !== confirmPinInput) {
-      showError("New password/PIN and confirmation do not match.");
+      showError("New password and confirmation do not match.");
       return;
     }
 
@@ -303,7 +300,7 @@ export default function AdminDashboard() {
 
     setUpdatingPin(false);
     if (error) {
-      showError(`Could not update password/PIN: ${error.message}`);
+      showError(`Could not update password: ${error.message}`);
       return;
     }
 
@@ -311,7 +308,7 @@ export default function AdminDashboard() {
     setCurrentPinInput("");
     setNewPinInput("");
     setConfirmPinInput("");
-    notify("Admin password/PIN updated! Use your new PIN next time you log in.");
+    notify("Admin password updated! Use your new password next time you log in.");
   };
 
   if (!unlocked) {
@@ -326,16 +323,16 @@ export default function AdminDashboard() {
             <h1 className="font-extrabold text-lg">CHOP2DOOR Admin</h1>
           </div>
           <p className="text-xs text-stone-500">
-            Enter your admin password/PIN to verify MoMo payments, update prices & stock, and manage orders.
+            Enter your admin password to verify MoMo payments, update prices & stock, and manage orders.
           </p>
           <input
             type="password"
-            placeholder="Enter admin PIN"
+            placeholder="Enter admin password"
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
             className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
           />
-          {pinError && <p className="text-xs text-red-600">Incorrect PIN. Try again.</p>}
+          {pinError && <p className="text-xs text-red-600">Incorrect password. Try again.</p>}
           <button
             type="submit"
             className="w-full bg-emerald-800 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl transition"
@@ -349,7 +346,6 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-stone-50">
-      {/* Admin Header */}
       <header className="bg-emerald-900 text-white px-4 py-4 shadow">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -393,7 +389,6 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* Navigation Tabs */}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -433,7 +428,6 @@ export default function AdminDashboard() {
           </button>
         </div>
 
-        {/* ORDERS TAB */}
         {tab === "ORDERS" && (
           <div className="space-y-4">
             {orders.length === 0 ? (
@@ -536,7 +530,6 @@ export default function AdminDashboard() {
                               disabled={clearingOrderId === order.id}
                               onClick={() => clearDeliveredOrder(order)}
                               className="bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition"
-                              title="Permanently delete completed order"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               {clearingOrderId === order.id ? "Clearing..." : "Clear Order"}
@@ -580,7 +573,6 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* NAMES, PRICES & STOCK TAB */}
         {tab === "PRICES" && (
           <div className="grid sm:grid-cols-2 gap-4">
             {products.map((product) => {
@@ -667,21 +659,20 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* CHANGE PASSWORD / PIN TAB */}
         {tab === "SECURITY" && (
           <div className="max-w-md bg-white rounded-2xl border border-stone-200 p-5 shadow-sm">
             <form onSubmit={handleChangePin} className="space-y-4">
               <div className="flex items-center gap-2 text-emerald-900">
                 <KeyRound className="w-5 h-5" />
-                <h2 className="font-bold text-base">Change Admin Password / PIN</h2>
+                <h2 className="font-bold text-base">Change Admin Password</h2>
               </div>
               <p className="text-xs text-stone-500">
-                Update the PIN used to unlock your CHOP2DOOR admin dashboard.
+                Update the password used to unlock your admin dashboard.
               </p>
 
               <div>
                 <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  Current Password / PIN
+                  Current Password
                 </label>
                 <input
                   type="password"
@@ -694,7 +685,7 @@ export default function AdminDashboard() {
 
               <div>
                 <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  New Password / PIN (at least 4 characters)
+                  New Password (at least 4 characters)
                 </label>
                 <input
                   type="password"
@@ -707,7 +698,7 @@ export default function AdminDashboard() {
 
               <div>
                 <label className="block text-xs font-semibold text-stone-600 mb-1">
-                  Confirm New Password / PIN
+                  Confirm New Password
                 </label>
                 <input
                   type="password"
