@@ -71,24 +71,28 @@ const MEASUREMENT_GUIDE = [
     approx: "~125g – 150g",
     idealFor: "Single meal portion, spices, groundnut paste, or small top-ups",
     image: "/images/unit-half-cup.jpg",
+    scaleClass: "max-h-20",
   },
   {
-    unit: "1 Cup (Standard Milk Tin / Margarine Cup)",
+    unit: "1 Cup (Standard Market Tin)",
     approx: "~250g – 300g",
     idealFor: "1–2 servings of rice, beans, gari, maize, or millet",
     image: "/images/unit-cup.jpg",
+    scaleClass: "max-h-24",
   },
   {
     unit: "1 Olunka (Standard Market Tin)",
     approx: "~2.2kg – 2.5kg (~8–9 cups)",
     idealFor: "Weekly household cooking for small families",
     image: "/images/unit-olunka.jpg",
+    scaleClass: "max-h-28",
   },
   {
-    unit: "1 Rubber (Paint Bucket / Gallon)",
+    unit: "1 Rubber (Large Market Bowl)",
     approx: "~4.5kg – 5kg (~2 Olunkas)",
     idealFor: "Bulk monthly pantry stocking & family meal prep",
     image: "/images/unit-rubber.jpg",
+    scaleClass: "max-h-32",
   },
 ];
 
@@ -482,27 +486,34 @@ export default function StorefrontPage() {
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {MEASUREMENT_GUIDE.map((item) => (
+            {MEASUREMENT_GUIDE.map((item, idx) => (
               <div
                 key={item.unit}
-                className="group bg-white border border-amber-200/80 hover:border-emerald-500 rounded-2xl p-3.5 flex flex-col justify-between space-y-3 shadow-xs hover:shadow-md transition"
+                className="group relative bg-white border border-amber-200/90 hover:border-emerald-600 rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-md transition-all duration-200"
               >
-                <div className="relative w-full h-36 bg-white rounded-xl border border-stone-100 overflow-hidden flex items-center justify-center p-2">
-                  <img
-                    src={item.image}
-                    alt={item.unit}
-                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
-                  />
-                  <span className="absolute top-2 left-2 bg-emerald-900/90 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                    {item.approx}
-                  </span>
-                </div>
+                <div className="h-1 w-full bg-gradient-to-r from-emerald-800 via-emerald-600 to-amber-400" />
 
-                <div className="space-y-1.5 pt-0.5">
-                  <p className="font-extrabold text-xs sm:text-sm text-emerald-950 leading-snug">
-                    {item.unit}
-                  </p>
-                  <p className="text-[11px] text-stone-600 leading-relaxed">{item.idealFor}</p>
+                <div className="p-3.5 flex-1 flex flex-col justify-between space-y-3">
+                  <div className="relative w-full h-36 bg-gradient-to-b from-amber-50/40 via-stone-50 to-stone-100/90 rounded-xl border border-stone-200/70 flex items-end justify-center pb-3 px-3 overflow-hidden">
+                    <span className="absolute top-2 left-2 bg-emerald-900 text-amber-300 text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs">
+                      {item.approx}
+                    </span>
+                    <span className="absolute top-2 right-2 bg-white/90 border border-stone-200 text-stone-600 text-[10px] font-bold px-1.5 py-0.5 rounded">
+                      #{idx + 1}
+                    </span>
+                    <img
+                      src={item.image}
+                      alt={item.unit}
+                      className={`w-auto ${item.scaleClass} object-contain mix-blend-multiply drop-shadow-sm group-hover:scale-105 transition-transform duration-200`}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <p className="font-extrabold text-xs sm:text-sm text-emerald-950 leading-snug">
+                      {item.unit}
+                    </p>
+                    <p className="text-[11px] text-stone-600 leading-relaxed">{item.idealFor}</p>
+                  </div>
                 </div>
               </div>
             ))}
