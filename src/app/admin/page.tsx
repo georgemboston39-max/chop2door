@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Trash2,
   MapPin,
+  KeyRound,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -53,29 +54,54 @@ type Order = {
   created_at: string;
 };
 
-const ADMIN_PIN = "2026";
+const DEFAULT_PIN = "2026";
 
 export default function AdminDashboard() {
+  const [adminPin, setAdminPin] = useState(DEFAULT_PIN);
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState(false);
 
-  const [tab, setTab] = useState<"ORDERS" | "PRICES">("ORDERS");
+  const [tab, setTab] = useState<"ORDERS" | "PRICES" | "SECURITY">("ORDERS");
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [editedNames, setEditedNames] = useState<Record<number, string>>({});
   const [editedPrices, setEditedPrices] = useState<Record<number, string>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
   const [savingProductId, setSavingProductId] = useState<number | null>(null);
+  const [clearingOrderId, setClearingOrderId] = useState<number | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Change Password / PIN state
+  const [currentPinInput, setCurrentPinInput] = useState("");
+  const [newPinInput, setNewPinInput] = useState("");
+  const [confirmPinInput, setConfirmPinInput] = useState("");
+  const [updatingPin, setUpdatingPin] = useState(false);
+
+  const loadPin = async () => {
+    const { data } = await supabase
+      .from("admin_settings")
+      .select("pin_code")
+      .eq("id", 1)
+      .single();
+    if (data?.pin_code) {
+      setAdminPin(data.pin_code);
+    }
+  };
 
   const fetchData = async () => {
     setLoading(true);
-    const [{ data: prods }, { data: ords }] = await Promise.all([
+    setErrorMessage(null);
+    const [{ data: prods, error: prodErr }, { data: ords, error: ordErr }] = await Promise.all([
       supabase.from("products").select("*, product_variants(*)").order("name"),
       supabase.from("orders").select("*").order("created_at", { ascending: false }),
     ]);
+
+    if (prodErr || ordErr) {
+      setErrorMessage(prodErr?.message || ordErr?.message || "Failed to load admin data.");
+    }
 
     if (prods) {
       setProducts(prods);
@@ -95,12 +121,17 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
+    loadPin();
+  }, []);
+
+  useEffect(() => {
     if (unlocked) fetchData();
   }, [unlocked]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput === ADMIN_PIN) {
+    await loadPin();
+    if (pinInput === adminPin) {
       setUnlocked(true);
       setPinError(false);
     } else {
@@ -109,8 +140,14 @@ export default function AdminDashboard() {
   };
 
   const notify = (msg: string) => {
+    setErrorMessage(null);
     setStatusMessage(msg);
     setTimeout(() => setStatusMessage(null), 3500);
+  };
+
+  const showError = (msg: string) => {
+    setStatusMessage(null);
+    setErrorMessage(msg);
   };
 
   const saveProductName = async (product: Product) => {
@@ -124,12 +161,15 @@ export default function AdminDashboard() {
       .eq("id", product.id);
 
     setSavingProductId(null);
-    if (!error) {
-      setProducts((prev) =>
-        prev.map((p) => (p.id === product.id ? { ...p, name: nextName } : p))
-      );
-      notify(`Renamed to "${nextName}"!`);
+    if (error) {
+      showError(`Could not rename item: ${error.message}`);
+      return;
     }
+
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, name: nextName } : p))
+    );
+    notify(`Renamed to "${nextName}"!`);
   };
 
   const saveVariantPrice = async (variantId: number) => {
@@ -143,10 +183,13 @@ export default function AdminDashboard() {
       .eq("id", variantId);
 
     setSavingId(null);
-    if (!error) {
-      notify("Price updated successfully!");
-      fetchData();
+    if (error) {
+      showError(`Could not update price: ${error.message}`);
+      return;
     }
+
+    notify("Price updated successfully!");
+    fetchData();
   };
 
   const toggleStock = async (product: Product) => {
@@ -156,12 +199,15 @@ export default function AdminDashboard() {
       .update({ in_stock: nextStock })
       .eq("id", product.id);
 
-    if (!error) {
-      setProducts((prev) =>
-        prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
-      );
-      notify(`${product.name} marked as ${nextStock ? "In Stock" : "Out of Stock"}`);
+    if (error) {
+      showError(`Could not update stock: ${error.message}`);
+      return;
     }
+
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
+    );
+    notify(`${product.name} marked as ${nextStock ? "In Stock" : "Out of Stock"}`);
   };
 
   const confirmPaymentReceived = async (order: Order) => {
@@ -170,16 +216,19 @@ export default function AdminDashboard() {
       .update({ payment_confirmed: true, status: "Payment Confirmed - Ready to Shop" })
       .eq("id", order.id);
 
-    if (!error) {
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === order.id
-            ? { ...o, payment_confirmed: true, status: "Payment Confirmed - Ready to Shop" }
-            : o
-        )
-      );
-      notify(`Payment confirmed for ${order.order_code}! Order unlocked for fulfillment.`);
+    if (error) {
+      showError(`Could not confirm payment: ${error.message}`);
+      return;
     }
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === order.id
+          ? { ...o, payment_confirmed: true, status: "Payment Confirmed - Ready to Shop" }
+          : o
+      )
+    );
+    notify(`Payment confirmed for ${order.order_code}! Order unlocked for fulfillment.`);
   };
 
   const updateOrderStatus = async (orderId: number, newStatus: string) => {
@@ -188,25 +237,81 @@ export default function AdminDashboard() {
       .update({ status: newStatus })
       .eq("id", orderId);
 
-    if (!error) {
-      setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
-      );
-      notify(`Order moved to: ${newStatus}`);
+    if (error) {
+      showError(`Could not update status: ${error.message}`);
+      return;
     }
+
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+    );
+    notify(`Order moved to: ${newStatus}`);
   };
 
   const clearDeliveredOrder = async (order: Order) => {
     const confirmed = window.confirm(
-      `Clear order ${order.order_code} (${order.customer_name}) from your dashboard?`
+      `Permanently clear order ${order.order_code} (${order.customer_name})?`
     );
     if (!confirmed) return;
 
-    const { error } = await supabase.from("orders").delete().eq("id", order.id);
-    if (!error) {
-      setOrders((prev) => prev.filter((o) => o.id !== order.id));
-      notify(`Order ${order.order_code} cleared.`);
+    setClearingOrderId(order.id);
+    const { data: deletedRows, error } = await supabase
+      .from("orders")
+      .delete()
+      .eq("id", order.id)
+      .select("id");
+
+    setClearingOrderId(null);
+
+    if (error) {
+      showError(`Delete failed in database: ${error.message}`);
+      return;
     }
+
+    if (!deletedRows || deletedRows.length === 0) {
+      showError(
+        "Order was not deleted in Supabase. Run the SQL policy fix for DELETE on public.orders first."
+      );
+      return;
+    }
+
+    setOrders((prev) => prev.filter((o) => o.id !== order.id));
+    notify(`Order ${order.order_code} permanently cleared.`);
+  };
+
+  const handleChangePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (currentPinInput !== adminPin) {
+      showError("Current password/PIN is incorrect.");
+      return;
+    }
+    if (newPinInput.trim().length < 4) {
+      showError("New password/PIN must be at least 4 characters.");
+      return;
+    }
+    if (newPinInput !== confirmPinInput) {
+      showError("New password/PIN and confirmation do not match.");
+      return;
+    }
+
+    setUpdatingPin(true);
+    const nextPin = newPinInput.trim();
+    const { error } = await supabase
+      .from("admin_settings")
+      .update({ pin_code: nextPin, updated_at: new Date().toISOString() })
+      .eq("id", 1);
+
+    setUpdatingPin(false);
+    if (error) {
+      showError(`Could not update password/PIN: ${error.message}`);
+      return;
+    }
+
+    setAdminPin(nextPin);
+    setCurrentPinInput("");
+    setNewPinInput("");
+    setConfirmPinInput("");
+    notify("Admin password/PIN updated! Use your new PIN next time you log in.");
   };
 
   if (!unlocked) {
@@ -221,11 +326,11 @@ export default function AdminDashboard() {
             <h1 className="font-extrabold text-lg">CHOP2DOOR Admin</h1>
           </div>
           <p className="text-xs text-stone-500">
-            Enter your admin PIN to verify MoMo payments, update prices & stock, and manage orders.
+            Enter your admin password/PIN to verify MoMo payments, update prices & stock, and manage orders.
           </p>
           <input
             type="password"
-            placeholder="Enter PIN (2026)"
+            placeholder="Enter admin PIN"
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
             className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
@@ -249,10 +354,13 @@ export default function AdminDashboard() {
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg sm:text-xl font-extrabold">CHOP2DOOR • Owner Dashboard</h1>
-            <p className="text-xs text-emerald-200">Confirm MoMo receipts, manage prices & fulfill orders</p>
+            <p className="text-xs text-emerald-200">
+              Confirm MoMo receipts, manage prices & orders, and update admin password
+            </p>
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={fetchData}
               className="flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 text-xs font-semibold px-3 py-2 rounded-lg"
             >
@@ -278,9 +386,17 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        {errorMessage && (
+          <div className="bg-red-50 border border-red-300 text-red-800 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-red-700 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
         {/* Navigation Tabs */}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             onClick={() => setTab("ORDERS")}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition ${
               tab === "ORDERS"
@@ -292,6 +408,7 @@ export default function AdminDashboard() {
             Customer Orders ({orders.length})
           </button>
           <button
+            type="button"
             onClick={() => setTab("PRICES")}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition ${
               tab === "PRICES"
@@ -301,6 +418,18 @@ export default function AdminDashboard() {
           >
             <Package className="w-4 h-4" />
             Names, Prices & Stock ({products.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("SECURITY")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition ${
+              tab === "SECURITY"
+                ? "bg-emerald-800 text-white"
+                : "bg-white border border-stone-200 text-stone-700"
+            }`}
+          >
+            <KeyRound className="w-4 h-4" />
+            Change Password
           </button>
         </div>
 
@@ -377,6 +506,7 @@ export default function AdminDashboard() {
 
                       {!order.payment_confirmed ? (
                         <button
+                          type="button"
                           onClick={() => confirmPaymentReceived(order)}
                           className="bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow transition"
                         >
@@ -402,12 +532,14 @@ export default function AdminDashboard() {
 
                           {canClear && (
                             <button
+                              type="button"
+                              disabled={clearingOrderId === order.id}
                               onClick={() => clearDeliveredOrder(order)}
-                              className="bg-red-600 hover:bg-red-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition"
-                              title="Remove completed order from dashboard"
+                              className="bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition"
+                              title="Permanently delete completed order"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                              Clear Order
+                              {clearingOrderId === order.id ? "Clearing..." : "Clear Order"}
                             </button>
                           )}
                         </div>
@@ -474,6 +606,7 @@ export default function AdminDashboard() {
                         placeholder="Foodstuff name"
                       />
                       <button
+                        type="button"
                         onClick={() => saveProductName(product)}
                         disabled={savingProductId === product.id || liveDraftName.trim() === product.name}
                         className="bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-stone-950 text-xs font-bold px-2.5 py-1.5 rounded-lg transition"
@@ -483,6 +616,7 @@ export default function AdminDashboard() {
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => toggleStock(product)}
                       className={`text-xs font-bold px-2.5 py-1.5 rounded-lg transition ${
                         product.in_stock
@@ -515,6 +649,7 @@ export default function AdminDashboard() {
                               className="w-20 text-xs font-bold border border-stone-300 rounded-lg px-2 py-1.5 text-right"
                             />
                             <button
+                              type="button"
                               onClick={() => saveVariantPrice(variant.id)}
                               disabled={savingId === variant.id}
                               className="bg-emerald-800 hover:bg-emerald-700 text-white p-1.5 rounded-lg"
@@ -529,6 +664,68 @@ export default function AdminDashboard() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* CHANGE PASSWORD / PIN TAB */}
+        {tab === "SECURITY" && (
+          <div className="max-w-md bg-white rounded-2xl border border-stone-200 p-5 shadow-sm">
+            <form onSubmit={handleChangePin} className="space-y-4">
+              <div className="flex items-center gap-2 text-emerald-900">
+                <KeyRound className="w-5 h-5" />
+                <h2 className="font-bold text-base">Change Admin Password / PIN</h2>
+              </div>
+              <p className="text-xs text-stone-500">
+                Update the PIN used to unlock your CHOP2DOOR admin dashboard.
+              </p>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  Current Password / PIN
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={currentPinInput}
+                  onChange={(e) => setCurrentPinInput(e.target.value)}
+                  className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  New Password / PIN (at least 4 characters)
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={newPinInput}
+                  onChange={(e) => setNewPinInput(e.target.value)}
+                  className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-600 mb-1">
+                  Confirm New Password / PIN
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={confirmPinInput}
+                  onChange={(e) => setConfirmPinInput(e.target.value)}
+                  className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={updatingPin}
+                className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold py-2.5 rounded-xl transition"
+              >
+                {updatingPin ? "Saving New Password..." : "Update Admin Password"}
+              </button>
+            </form>
           </div>
         )}
       </main>
