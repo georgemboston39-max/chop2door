@@ -18,6 +18,8 @@ import {
   Upload,
   Copy,
   Check,
+  Navigation,
+  ExternalLink,
 } from "lucide-react";
 
 type Category = { id: number; name: string; display_order: number };
@@ -30,6 +32,7 @@ type Product = {
   prep_services: string[] | null;
   notes: string | null;
   in_stock: boolean;
+  image_url: string | null;
   product_variants: Variant[];
 };
 type DeliveryZone = { id: number; zone_name: string; delivery_fee_ghc: number };
@@ -43,10 +46,68 @@ type CartItem = {
   quantity: number;
 };
 
-// Update your MoMo payment details here anytime
 const MOMO_NETWORK = "Telecel Cash / MTN MoMo";
 const MOMO_NUMBER = "0506680765";
 const MOMO_ACCOUNT_NAME = "CHOP2DOOR";
+
+// Real-world foodstuff photos matched automatically by item name (overridden if admin uploads a custom photo)
+function getFoodstuffPhoto(product: Product): string {
+  if (product.image_url) return product.image_url;
+  const n = product.name.toLowerCase();
+
+  if (n.includes("maize") || n.includes("corn"))
+    return "https://images.unsplash.com/photo-1551754655-cd27e38d2076?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("bambara"))
+    return "https://images.unsplash.com/photo-1515543904379-3d757afe72e4?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("soya") || n.includes("soy"))
+    return "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("bean"))
+    return "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("millet") || n.includes("tombrown") || n.includes("wheat"))
+    return "https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("gari"))
+    return "https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("rice"))
+    return "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("agushie") || n.includes("akatiwa") || n.includes("werewere") || n.includes("groundnut"))
+    return "https://images.unsplash.com/photo-1567892320421-1c657571ea4a?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("konkonte") || n.includes("cassava"))
+    return "https://images.unsplash.com/photo-1598511757337-fe2cafc31ba0?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("yam") || n.includes("cocoyam"))
+    return "https://images.unsplash.com/photo-1596097635121-14b63b7a0c19?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("plantain"))
+    return "https://images.unsplash.com/photo-1603833665858-e61d17a86224?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("potato"))
+    return "https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("tomato"))
+    return "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("pepper"))
+    return "https://images.unsplash.com/photo-1588252303782-cb80119abd6d?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("onion"))
+    return "https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("okro") || n.includes("okra"))
+    return "https://images.unsplash.com/photo-1425543103986-22abb7d7e8d2?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("garden egg") || n.includes("aubergine"))
+    return "https://images.unsplash.com/photo-1615484477778-ca3b77940c25?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("kontomire") || n.includes("spinach") || n.includes("cabbage") || n.includes("vegetable"))
+    return "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("fish") || n.includes("kako") || n.includes("koobi") || n.includes("momoni") || n.includes("tilapia") || n.includes("herring"))
+    return "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("chicken"))
+    return "https://images.unsplash.com/photo-1587593810167-a84920ea0781?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("beef") || n.includes("meat") || n.includes("goat"))
+    return "https://images.unsplash.com/photo-1603048297172-c92544798d5a?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("palm oil"))
+    return "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("oil") || n.includes("frytol"))
+    return "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("sobolo") || n.includes("zomkom") || n.includes("brukina"))
+    return "https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=600&q=80";
+  if (n.includes("sugar") || n.includes("salt"))
+    return "https://images.unsplash.com/photo-1581441363689-1f3c3c414635?auto=format&fit=crop&w=600&q=80";
+
+  return "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80";
+}
 
 export default function Chop2DoorStore() {
   const [categories, setCategories] = useState<Category[]>([]);
@@ -78,6 +139,11 @@ export default function Chop2DoorStore() {
   const [copiedMomo, setCopiedMomo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  // GPS & Google Maps State
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+
   useEffect(() => {
     async function loadStoreData() {
       const [
@@ -91,9 +157,7 @@ export default function Chop2DoorStore() {
       ]);
 
       const firstError = catErr || prodErr || znErr;
-      if (firstError) {
-        setErrorMessage(firstError.message);
-      }
+      if (firstError) setErrorMessage(firstError.message);
 
       if (cats) setCategories(cats);
       if (prods) {
@@ -169,6 +233,41 @@ export default function Chop2DoorStore() {
     setTimeout(() => setCopiedMomo(false), 2000);
   };
 
+  const captureGpsLocation = () => {
+    if (!navigator.geolocation) {
+      setGpsError("GPS is not supported on this browser.");
+      return;
+    }
+    setLocatingGps(true);
+    setGpsError(null);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setGpsCoords({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        });
+        setLocatingGps(false);
+      },
+      () => {
+        setGpsError("Unable to read GPS. Please allow Location access in your browser.");
+        setLocatingGps(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const googleMapsLink = gpsCoords
+    ? `https://www.google.com/maps?q=${gpsCoords.lat},${gpsCoords.lng}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        `${landmark ? landmark + ", " : ""}${selectedZone}, Cape Coast, Ghana`
+      )}`;
+
+  const mapEmbedUrl = gpsCoords
+    ? `https://maps.google.com/maps?q=${gpsCoords.lat},${gpsCoords.lng}&z=16&output=embed`
+    : `https://maps.google.com/maps?q=${encodeURIComponent(
+        `${landmark ? landmark + ", " : ""}${selectedZone}, Cape Coast, Ghana`
+      )}&z=14&output=embed`;
+
   const subtotal = cart.reduce((sum, item) => sum + item.priceGhc * item.quantity, 0);
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -180,7 +279,6 @@ export default function Chop2DoorStore() {
     const orderCode = `C2D-${Math.floor(1000 + Math.random() * 9000)}`;
     let uploadedScreenshotUrl: string | null = null;
 
-    // Upload MoMo payment screenshot if attached
     if (screenshotFile) {
       const fileExt = screenshotFile.name.split(".").pop() || "jpg";
       const filePath = `${orderCode}-${Date.now()}.${fileExt}`;
@@ -196,7 +294,6 @@ export default function Chop2DoorStore() {
       }
     }
 
-    // Save order record to Supabase with Awaiting Payment status
     await supabase.from("orders").insert({
       order_code: orderCode,
       customer_name: customerName.trim(),
@@ -210,9 +307,11 @@ export default function Chop2DoorStore() {
       momo_transaction_id: momoTxId.trim() || null,
       payment_screenshot_url: uploadedScreenshotUrl,
       payment_confirmed: false,
+      latitude: gpsCoords?.lat ?? null,
+      longitude: gpsCoords?.lng ?? null,
+      google_maps_url: googleMapsLink,
     });
 
-    // Format WhatsApp message
     const lines = cart.map((item, idx) => {
       const details = [item.variety, item.prepService].filter(Boolean).join(" | ");
       return `${idx + 1}. *${item.productName}*${details ? ` (${details})` : ""} — ${item.unitLabel} x${item.quantity} = *GH₵ ${(item.priceGhc * item.quantity).toFixed(2)}*`;
@@ -232,6 +331,7 @@ export default function Chop2DoorStore() {
       `👤 *Name:* ${customerName.trim()}`,
       `📞 *Phone:* ${customerPhone.trim()}`,
       `📍 *Area:* ${selectedZone}${landmark ? ` (${landmark.trim()})` : ""}`,
+      `🗺️ *Google Maps Pin:* ${googleMapsLink}`,
       `⏰ *Delivery Slot:* ${deliveryWindow}`,
       `--------------------------------`,
       `*ITEMS ORDERED:*`,
@@ -386,7 +486,7 @@ export default function Chop2DoorStore() {
           </div>
         </div>
 
-        {/* Product Grid */}
+        {/* Product Grid With Real-World Photos */}
         {loading ? (
           <div className="text-center py-20 text-stone-500">Loading fresh market catalog...</div>
         ) : (
@@ -401,115 +501,123 @@ export default function Chop2DoorStore() {
               return (
                 <div
                   key={product.id}
-                  className={`bg-white rounded-2xl border border-stone-200 p-5 flex flex-col justify-between shadow-sm transition ${
+                  className={`bg-white rounded-2xl border border-stone-200 overflow-hidden flex flex-col justify-between shadow-sm transition ${
                     product.in_stock ? "hover:shadow-md" : "opacity-60"
                   }`}
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-lg font-bold text-stone-900">{product.name}</h3>
+                  <div>
+                    {/* Real-world foodstuff photo banner */}
+                    <div className="relative h-44 w-full bg-stone-100 overflow-hidden">
+                      <img
+                        src={getFoodstuffPhoto(product)}
+                        alt={product.name}
+                        className="w-full h-full object-cover"
+                      />
                       {!product.in_stock ? (
-                        <span className="bg-red-100 text-red-700 font-bold text-xs px-2.5 py-1 rounded-lg whitespace-nowrap">
+                        <span className="absolute top-3 right-3 bg-red-600 text-white font-bold text-xs px-2.5 py-1 rounded-lg shadow">
                           Out of Stock
                         </span>
                       ) : (
                         activeVariant && (
-                          <span className="bg-emerald-50 text-emerald-800 font-extrabold text-sm px-2.5 py-1 rounded-lg whitespace-nowrap">
+                          <span className="absolute top-3 right-3 bg-emerald-900/95 text-white font-extrabold text-sm px-3 py-1 rounded-lg shadow">
                             GH₵ {Number(activeVariant.price_ghc).toFixed(2)}
                           </span>
                         )
                       )}
                     </div>
 
-                    {product.notes && (
-                      <p className="text-xs text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg">
-                        {product.notes}
-                      </p>
-                    )}
+                    <div className="p-5 space-y-3">
+                      <h3 className="text-lg font-bold text-stone-900">{product.name}</h3>
 
-                    {/* Variety Selector */}
-                    {product.varieties && product.varieties.length > 0 && (
+                      {product.notes && (
+                        <p className="text-xs text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg">
+                          {product.notes}
+                        </p>
+                      )}
+
+                      {product.varieties && product.varieties.length > 0 && (
+                        <div>
+                          <label className="block text-xs font-semibold text-stone-500 mb-1">
+                            Select Type / Option
+                          </label>
+                          <select
+                            disabled={!product.in_stock}
+                            value={selectedVarieties[product.id] || product.varieties[0]}
+                            onChange={(e) =>
+                              setSelectedVarieties((prev) => ({ ...prev, [product.id]: e.target.value }))
+                            }
+                            className="w-full text-sm border border-stone-200 rounded-lg px-3 py-2 bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          >
+                            {product.varieties.map((v) => (
+                              <option key={v} value={v}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {product.prep_services && product.prep_services.length > 0 && (
+                        <div>
+                          <label className="block text-xs font-semibold text-stone-500 mb-1">
+                            Preparation / Milling Service
+                          </label>
+                          <select
+                            disabled={!product.in_stock}
+                            value={selectedPreps[product.id] || product.prep_services[0]}
+                            onChange={(e) =>
+                              setSelectedPreps((prev) => ({ ...prev, [product.id]: e.target.value }))
+                            }
+                            className="w-full text-sm border border-stone-200 rounded-lg px-3 py-2 bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          >
+                            {product.prep_services.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
                       <div>
                         <label className="block text-xs font-semibold text-stone-500 mb-1">
-                          Select Type / Option
+                          Measurement / Size
                         </label>
                         <select
                           disabled={!product.in_stock}
-                          value={selectedVarieties[product.id] || product.varieties[0]}
+                          value={activeVariantId}
                           onChange={(e) =>
-                            setSelectedVarieties((prev) => ({ ...prev, [product.id]: e.target.value }))
+                            setSelectedVariants((prev) => ({
+                              ...prev,
+                              [product.id]: Number(e.target.value),
+                            }))
                           }
                           className="w-full text-sm border border-stone-200 rounded-lg px-3 py-2 bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                         >
-                          {product.varieties.map((v) => (
-                            <option key={v} value={v}>
-                              {v}
+                          {sortedVariants.map((variant) => (
+                            <option key={variant.id} value={variant.id}>
+                              {variant.unit_label} — GH₵ {Number(variant.price_ghc).toFixed(2)}
                             </option>
                           ))}
                         </select>
                       </div>
-                    )}
-
-                    {/* Prep / Milling Service Selector */}
-                    {product.prep_services && product.prep_services.length > 0 && (
-                      <div>
-                        <label className="block text-xs font-semibold text-stone-500 mb-1">
-                          Preparation / Milling Service
-                        </label>
-                        <select
-                          disabled={!product.in_stock}
-                          value={selectedPreps[product.id] || product.prep_services[0]}
-                          onChange={(e) =>
-                            setSelectedPreps((prev) => ({ ...prev, [product.id]: e.target.value }))
-                          }
-                          className="w-full text-sm border border-stone-200 rounded-lg px-3 py-2 bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                        >
-                          {product.prep_services.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {/* Measurement / Price Tier Selector */}
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-500 mb-1">
-                        Measurement / Size
-                      </label>
-                      <select
-                        disabled={!product.in_stock}
-                        value={activeVariantId}
-                        onChange={(e) =>
-                          setSelectedVariants((prev) => ({
-                            ...prev,
-                            [product.id]: Number(e.target.value),
-                          }))
-                        }
-                        className="w-full text-sm border border-stone-200 rounded-lg px-3 py-2 bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                      >
-                        {sortedVariants.map((variant) => (
-                          <option key={variant.id} value={variant.id}>
-                            {variant.unit_label} — GH₵ {Number(variant.price_ghc).toFixed(2)}
-                          </option>
-                        ))}
-                      </select>
                     </div>
                   </div>
 
-                  <button
-                    disabled={!product.in_stock}
-                    onClick={() => addToCart(product)}
-                    className={`mt-4 w-full font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 transition ${
-                      product.in_stock
-                        ? "bg-emerald-800 hover:bg-emerald-700 text-white"
-                        : "bg-stone-200 text-stone-500 cursor-not-allowed"
-                    }`}
-                  >
-                    <Plus className="w-4 h-4" />
-                    {product.in_stock ? "Add to Market Basket" : "Currently Unavailable"}
-                  </button>
+                  <div className="px-5 pb-5">
+                    <button
+                      disabled={!product.in_stock}
+                      onClick={() => addToCart(product)}
+                      className={`w-full font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 transition ${
+                        product.in_stock
+                          ? "bg-emerald-800 hover:bg-emerald-700 text-white"
+                          : "bg-stone-200 text-stone-500 cursor-not-allowed"
+                      }`}
+                    >
+                      <Plus className="w-4 h-4" />
+                      {product.in_stock ? "Add to Market Basket" : "Currently Unavailable"}
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -564,7 +672,7 @@ export default function Chop2DoorStore() {
         </div>
       )}
 
-      {/* Slide-Over WhatsApp Checkout Drawer */}
+      {/* Slide-Over WhatsApp & GPS Checkout Drawer */}
       {cartOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex justify-end">
           <div className="bg-white w-full max-w-md h-full flex flex-col justify-between overflow-y-auto">
@@ -662,9 +770,9 @@ export default function Chop2DoorStore() {
                     </div>
                   </div>
 
-                  {/* Step 2: Delivery & Payment Proof Form */}
+                  {/* Step 2: Delivery, GPS & Payment Proof Form */}
                   <form id="whatsapp-checkout" onSubmit={handleWhatsAppOrder} className="space-y-3 pt-1">
-                    <h4 className="font-bold text-sm text-stone-800">Step 2: Payment Proof & Delivery Details</h4>
+                    <h4 className="font-bold text-sm text-stone-800">Step 2: Payment Proof & Delivery Location</h4>
 
                     <div>
                       <label className="block text-xs font-semibold text-stone-600 mb-1">
@@ -754,6 +862,53 @@ export default function Chop2DoorStore() {
                         onChange={(e) => setLandmark(e.target.value)}
                         className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2"
                       />
+                    </div>
+
+                    {/* GPS Pin & Live Google Map Preview */}
+                    <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-stone-700">Exact Delivery Pin (GPS)</span>
+                        <button
+                          type="button"
+                          onClick={captureGpsLocation}
+                          disabled={locatingGps}
+                          className="bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition"
+                        >
+                          <Navigation className="w-3.5 h-3.5" />
+                          {locatingGps
+                            ? "Locating..."
+                            : gpsCoords
+                            ? "GPS Pin Captured ✓"
+                            : "Pin My Exact Location"}
+                        </button>
+                      </div>
+
+                      {gpsError && <p className="text-[11px] text-red-600">{gpsError}</p>}
+
+                      {gpsCoords && (
+                        <p className="text-[11px] text-emerald-800 font-medium">
+                          Coordinates: {gpsCoords.lat.toFixed(5)}, {gpsCoords.lng.toFixed(5)}
+                        </p>
+                      )}
+
+                      <div className="rounded-lg overflow-hidden border border-stone-200 h-36 w-full">
+                        <iframe
+                          title="Delivery Location Map"
+                          src={mapEmbedUrl}
+                          className="w-full h-full border-0"
+                          loading="lazy"
+                        />
+                      </div>
+
+                      <a
+                        href={googleMapsLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Preview in Google Maps
+                      </a>
                     </div>
 
                     <div>
