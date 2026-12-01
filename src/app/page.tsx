@@ -70,25 +70,29 @@ const MEASUREMENT_GUIDE = [
     unit: "Half Cup",
     approx: "~125g – 150g",
     idealFor: "Single meal portion, spices, groundnut paste, or small top-ups",
+    image: "/images/unit-half-cup.jpg",
   },
   {
     unit: "1 Cup (Standard Milk Tin / Margarine Cup)",
     approx: "~250g – 300g",
     idealFor: "1–2 servings of rice, beans, gari, maize, or millet",
+    image: "/images/unit-cup.jpg",
   },
   {
     unit: "1 Olunka (Standard Market Tin)",
     approx: "~2.2kg – 2.5kg (~8–9 cups)",
     idealFor: "Weekly household cooking for small families",
+    image: "/images/unit-olunka.jpg",
   },
   {
     unit: "1 Rubber (Paint Bucket / Gallon)",
     approx: "~4.5kg – 5kg (~2 Olunkas)",
     idealFor: "Bulk monthly pantry stocking & family meal prep",
+    image: "/images/unit-rubber.jpg",
   },
 ];
 
-const MOMO_NUMBER = "0506680765";
+const MOMO_NUMBER = "050 668 0765";
 const MOMO_NAME = "CHOP2DOOR MARKET";
 const WHATSAPP_NUMBER = "233506680765";
 
@@ -468,11 +472,18 @@ export default function StorefrontPage() {
             {MEASUREMENT_GUIDE.map((item) => (
               <div
                 key={item.unit}
-                className="bg-white border border-amber-200/80 rounded-xl p-3 space-y-1 shadow-xs"
+                className="bg-white border border-amber-200/80 rounded-xl p-3 space-y-2 shadow-xs"
               >
-                <p className="font-extrabold text-xs text-emerald-900">{item.unit}</p>
-                <p className="text-[11px] font-bold text-amber-700">{item.approx}</p>
-                <p className="text-[11px] text-stone-600 leading-snug">{item.idealFor}</p>
+                <img
+                  src={item.image}
+                  alt={item.unit}
+                  className="w-full h-28 object-contain bg-stone-50 rounded-lg border border-stone-100"
+                />
+                <div className="space-y-1">
+                  <p className="font-extrabold text-xs text-emerald-900">{item.unit}</p>
+                  <p className="text-[11px] font-bold text-amber-700">{item.approx}</p>
+                  <p className="text-[11px] text-stone-600 leading-snug">{item.idealFor}</p>
+                </div>
               </div>
             ))}
           </div>
