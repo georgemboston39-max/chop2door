@@ -19,7 +19,6 @@ import {
   ExternalLink,
   X,
 } from "lucide-react";
-import Link from "next/link";
 
 type Variant = {
   id: number;
@@ -394,12 +393,6 @@ export default function StorefrontPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
-              href="/admin"
-              className="hidden sm:inline-flex text-xs font-semibold text-emerald-200 hover:text-white px-2.5 py-2 rounded-lg"
-            >
-              Admin
-            </Link>
             <button
               type="button"
               onClick={() => setCartOpen(true)}
