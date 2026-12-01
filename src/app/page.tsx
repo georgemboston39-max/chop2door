@@ -88,9 +88,9 @@ const MEASUREMENT_GUIDE = [
   },
 ];
 
-const MOMO_NUMBER = "054 000 0000";
+const MOMO_NUMBER = "050 668 0765";
 const MOMO_NAME = "CHOP2DOOR MARKET";
-const WHATSAPP_NUMBER = "233540000000";
+const WHATSAPP_NUMBER = "233506680765";
 
 export default function StorefrontPage() {
   const [products, setProducts] = useState<Product[]>([]);
