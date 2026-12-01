@@ -461,28 +461,48 @@ export default function StorefrontPage() {
 
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
         {/* Visual Measurement Guide */}
-        <section className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center gap-2 text-amber-950">
-            <Scale className="w-5 h-5 text-amber-700" />
-            <h3 className="font-extrabold text-sm sm:text-base">
-              Visual Measurement Guide (Local Market Units)
-            </h3>
+        <section className="bg-gradient-to-br from-amber-50/90 via-amber-50 to-emerald-50/40 border border-amber-200/90 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-200/70 pb-3">
+            <div className="flex items-center gap-2.5 text-amber-950">
+              <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-300/70 flex items-center justify-center text-amber-800">
+                <Scale className="w-4 h-4" />
+              </span>
+              <div>
+                <h3 className="font-extrabold text-sm sm:text-base text-emerald-950">
+                  Visual Measurement Guide (Local Market Units)
+                </h3>
+                <p className="text-[11px] text-stone-600">
+                  Compare standard Ghanaian scoop and tin sizes before choosing your portion
+                </p>
+              </div>
+            </div>
+            <span className="self-start sm:self-auto text-[10px] font-extrabold uppercase tracking-wider bg-emerald-900 text-amber-300 px-2.5 py-1 rounded-full">
+              Portion Reference
+            </span>
           </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {MEASUREMENT_GUIDE.map((item) => (
               <div
                 key={item.unit}
-                className="bg-white border border-amber-200/80 rounded-xl p-3 space-y-2 shadow-xs"
+                className="group bg-white border border-amber-200/80 hover:border-emerald-500 rounded-2xl p-3.5 flex flex-col justify-between space-y-3 shadow-xs hover:shadow-md transition"
               >
-                <img
-                  src={item.image}
-                  alt={item.unit}
-                  className="w-full h-28 object-contain bg-stone-50 rounded-lg border border-stone-100"
-                />
-                <div className="space-y-1">
-                  <p className="font-extrabold text-xs text-emerald-900">{item.unit}</p>
-                  <p className="text-[11px] font-bold text-amber-700">{item.approx}</p>
-                  <p className="text-[11px] text-stone-600 leading-snug">{item.idealFor}</p>
+                <div className="relative w-full h-36 bg-white rounded-xl border border-stone-100 overflow-hidden flex items-center justify-center p-2">
+                  <img
+                    src={item.image}
+                    alt={item.unit}
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
+                  />
+                  <span className="absolute top-2 left-2 bg-emerald-900/90 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-md">
+                    {item.approx}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 pt-0.5">
+                  <p className="font-extrabold text-xs sm:text-sm text-emerald-950 leading-snug">
+                    {item.unit}
+                  </p>
+                  <p className="text-[11px] text-stone-600 leading-relaxed">{item.idealFor}</p>
                 </div>
               </div>
             ))}
