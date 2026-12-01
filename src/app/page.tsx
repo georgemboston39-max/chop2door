@@ -295,31 +295,34 @@ export default function Chop2DoorStore() {
   });
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Sticky Top Navbar */}
-      <header className="sticky top-0 z-30 bg-emerald-800 text-white shadow-md">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col bg-[#f8faf9] text-stone-900">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 bg-[#0d6e47] text-white border-b border-emerald-800/40">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">CHOP2DOOR</h1>
-            <p className="text-xs text-emerald-100">Your Market. Your Time. Your Doorstep.</p>
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-wide uppercase">CHOP2DOOR</h1>
+            <p className="text-[11px] sm:text-xs text-emerald-100/90">
+              Your Market. Your Time. Your Doorstep.
+            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
+              type="button"
               onClick={() => setShowGuide(true)}
-              className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-600 text-xs sm:text-sm font-medium px-3 py-2 rounded-lg transition"
+              className="flex items-center gap-1.5 bg-[#197d54] hover:bg-[#1e8f61] border border-emerald-400/25 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg transition"
             >
               <Scale className="w-4 h-4" />
-              <span className="hidden sm:inline">Measurement Guide</span>
-              <span className="sm:hidden">Sizes</span>
+              <span>Measurement Guide</span>
             </button>
             <button
+              type="button"
               onClick={() => setCartOpen(true)}
-              className="relative flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold px-3.5 py-2 rounded-lg shadow transition"
+              className="relative flex items-center gap-2 bg-[#f59e0b] hover:bg-[#fbbf24] text-stone-950 font-bold text-xs sm:text-sm px-4 py-2 rounded-lg shadow-sm transition"
             >
-              <ShoppingBasket className="w-5 h-5" />
+              <ShoppingBasket className="w-4 h-4" />
               <span>Basket</span>
               {totalItems > 0 && (
-                <span className="bg-emerald-950 text-white text-xs px-2 py-0.5 rounded-full">
+                <span className="bg-stone-950 text-amber-300 text-xs font-extrabold px-2 py-0.5 rounded-full">
                   {totalItems}
                 </span>
               )}
@@ -328,36 +331,39 @@ export default function Chop2DoorStore() {
         </div>
       </header>
 
-      {/* Hero & About Us Banner */}
-      <section className="bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 text-white py-10 px-4">
-        <div className="max-w-5xl mx-auto grid md:grid-cols-5 gap-8 items-center">
-          <div className="md:col-span-3 space-y-4">
-            <span className="inline-block bg-amber-400/20 text-amber-300 text-xs font-semibold px-3 py-1 rounded-full">
+      {/* Hero Section Matching Reference Layout */}
+      <section className="bg-[#0d6e47] text-white pt-7 pb-10 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto grid lg:grid-cols-12 gap-7 items-center">
+          <div className="lg:col-span-7 space-y-4">
+            <span className="inline-block bg-[#167d53] text-emerald-100 text-[11px] sm:text-xs font-semibold px-3.5 py-1.5 rounded-full border border-emerald-400/20">
               Cape Coast Market Delivery • Evening Slots Available
             </span>
-            <h2 className="text-2xl sm:text-4xl font-extrabold leading-tight">
+            <h2 className="text-3xl sm:text-[42px] font-extrabold leading-[1.15] tracking-tight">
               Your market, your time, your doorstep!!!
             </h2>
-            <p className="text-sm sm:text-base text-emerald-100 leading-relaxed">
-              Welcome to <strong>CHOP2DOOR</strong> – Your Market. Your Time. Your Doorstep. We understand
-              that busy schedules and demanding work hours can make it difficult to visit the market and shop
-              for fresh foodstuffs. That&apos;s why we are here!
+            <p className="text-sm sm:text-[15px] text-emerald-50/95 leading-relaxed max-w-2xl">
+              Welcome to <strong className="font-bold text-white">CHOP2DOOR</strong> – Your Market. Your
+              Time. Your Doorstep. We understand that busy schedules and demanding work hours can make it
+              difficult to visit the market and shop for fresh foodstuffs. That&apos;s why we are here!
             </p>
-            <p className="text-sm text-emerald-200 leading-relaxed">
+            <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed max-w-2xl">
               From fresh vegetables and fruits to local Ghanaian foodstuffs, meat, fish, grains and cereals,
               we help you get your market essentials without the stress of physically visiting the market.{" "}
-              <strong className="text-white">At CHOP2DOOR, you make the order, and we take care of the market!</strong>
+              <strong className="font-bold text-white">
+                At CHOP2DOOR, you make the order, and we take care of the market!
+              </strong>
             </p>
           </div>
 
-          <div className="md:col-span-2 bg-white/10 backdrop-blur-sm border border-white/15 rounded-2xl p-4 space-y-3">
+          <div className="lg:col-span-5 bg-[#157a51] border border-emerald-400/25 rounded-2xl p-4 space-y-3 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-                Visual Measurement Guide
+              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                VISUAL MEASUREMENT GUIDE
               </span>
               <button
+                type="button"
                 onClick={() => setShowGuide(true)}
-                className="text-xs underline text-emerald-200 hover:text-white"
+                className="text-xs font-semibold text-emerald-100 hover:text-white underline"
               >
                 Enlarge
               </button>
@@ -365,55 +371,53 @@ export default function Chop2DoorStore() {
             <img
               src="/images/measurements.jpg"
               alt="1/2 Cup, 1 Cup, Olunka, and Rubber Bowl measurements"
-              className="w-full h-44 object-cover rounded-xl border border-white/20"
+              className="w-full h-44 sm:h-48 object-cover rounded-xl border border-emerald-300/25"
             />
-            <p className="text-xs text-emerald-100">
-              Compare <strong>½ Cup</strong>, <strong>1 Cup</strong>, <strong>Olunka</strong>, and{" "}
-              <strong>Rubber Bowl</strong> before choosing your quantities.
+            <p className="text-xs text-emerald-100/95">
+              Compare <strong className="text-white">½ Cup</strong>,{" "}
+              <strong className="text-white">1 Cup</strong>,{" "}
+              <strong className="text-white">Olunka</strong>, and{" "}
+              <strong className="text-white">Rubber Bowl</strong> before choosing your quantities.
             </p>
           </div>
         </div>
       </section>
 
-      {/* Search & Category Tabs */}
-      <main className="max-w-6xl w-full mx-auto px-4 py-8 flex-1">
-        {errorMessage && (
-          <div className="mb-6 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">
-            <strong>Database Connection Notice:</strong> {errorMessage}
-          </div>
-        )}
-
-        <div className="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center mb-6">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      {/* Search & Category Pill Bar */}
+      <div className="bg-white border-b border-stone-200/90">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col md:flex-row items-stretch md:items-center gap-3">
+          <div className="relative w-full md:w-64 shrink-0">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search maize, beans, yam, chicken, tomato..."
+              placeholder="Search maize, beans, yam..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-white border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full pl-9 pr-3.5 py-2 bg-stone-50 border border-stone-200 rounded-lg text-xs sm:text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#0d6e47]"
             />
           </div>
 
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
             <button
+              type="button"
               onClick={() => setSelectedCategory("ALL")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${
                 selectedCategory === "ALL"
-                  ? "bg-emerald-800 text-white"
-                  : "bg-white border border-stone-200 text-stone-700 hover:bg-stone-100"
+                  ? "bg-[#0d6e47] text-white"
+                  : "bg-stone-100 text-stone-700 hover:bg-stone-200"
               }`}
             >
               All Foodstuffs
             </button>
             {categories.map((cat) => (
               <button
+                type="button"
                 key={cat.id}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                   selectedCategory === cat.id
-                    ? "bg-emerald-800 text-white"
-                    : "bg-white border border-stone-200 text-stone-700 hover:bg-stone-100"
+                    ? "bg-[#0d6e47] text-white"
+                    : "bg-stone-100 text-stone-700 hover:bg-stone-200"
                 }`}
               >
                 {cat.name}
@@ -421,10 +425,20 @@ export default function Chop2DoorStore() {
             ))}
           </div>
         </div>
+      </div>
 
-        {/* Product Grid (Text & Dropdowns Only — No Item Pictures) */}
+      {/* Main Product Grid */}
+      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-7 flex-1">
+        {errorMessage && (
+          <div className="mb-6 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">
+            <strong>Database Connection Notice:</strong> {errorMessage}
+          </div>
+        )}
+
         {loading ? (
-          <div className="text-center py-20 text-stone-500">Loading fresh market catalog...</div>
+          <div className="text-center py-20 text-stone-500 text-sm">
+            Loading fresh market catalog...
+          </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredProducts.map((product) => {
@@ -437,20 +451,20 @@ export default function Chop2DoorStore() {
               return (
                 <div
                   key={product.id}
-                  className={`bg-white rounded-2xl border border-stone-200 p-5 flex flex-col justify-between shadow-sm transition ${
-                    product.in_stock ? "hover:shadow-md" : "opacity-60"
+                  className={`bg-white rounded-xl border border-stone-200/90 p-5 flex flex-col justify-between shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition ${
+                    product.in_stock ? "hover:border-emerald-700/40" : "opacity-65"
                   }`}
                 >
                   <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-lg font-bold text-stone-900">{product.name}</h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-base font-bold text-stone-900">{product.name}</h3>
                       {!product.in_stock ? (
-                        <span className="bg-red-100 text-red-700 font-bold text-xs px-2.5 py-1 rounded-lg whitespace-nowrap">
+                        <span className="bg-red-50 text-red-700 font-bold text-xs px-2.5 py-0.5 rounded-md">
                           Out of Stock
                         </span>
                       ) : (
                         activeVariant && (
-                          <span className="bg-emerald-50 text-emerald-800 font-extrabold text-sm px-2.5 py-1 rounded-lg whitespace-nowrap">
+                          <span className="text-[#0d6e47] font-extrabold text-sm whitespace-nowrap">
                             GH₵ {Number(activeVariant.price_ghc).toFixed(2)}
                           </span>
                         )
@@ -458,14 +472,14 @@ export default function Chop2DoorStore() {
                     </div>
 
                     {product.notes && (
-                      <p className="text-xs text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg">
+                      <p className="text-xs text-amber-800 bg-amber-50/90 border border-amber-200/70 px-3 py-1.5 rounded-lg">
                         {product.notes}
                       </p>
                     )}
 
                     {product.varieties && product.varieties.length > 0 && (
                       <div>
-                        <label className="block text-xs font-semibold text-stone-500 mb-1">
+                        <label className="block text-xs font-medium text-stone-500 mb-1">
                           Select Type / Option
                         </label>
                         <select
@@ -474,7 +488,7 @@ export default function Chop2DoorStore() {
                           onChange={(e) =>
                             setSelectedVarieties((prev) => ({ ...prev, [product.id]: e.target.value }))
                           }
-                          className="w-full text-sm border border-stone-200 rounded-lg px-3 py-2 bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          className="w-full text-xs sm:text-sm text-stone-800 border border-stone-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#0d6e47]"
                         >
                           {product.varieties.map((v) => (
                             <option key={v} value={v}>
@@ -487,7 +501,7 @@ export default function Chop2DoorStore() {
 
                     {product.prep_services && product.prep_services.length > 0 && (
                       <div>
-                        <label className="block text-xs font-semibold text-stone-500 mb-1">
+                        <label className="block text-xs font-medium text-stone-500 mb-1">
                           Preparation / Milling Service
                         </label>
                         <select
@@ -496,7 +510,7 @@ export default function Chop2DoorStore() {
                           onChange={(e) =>
                             setSelectedPreps((prev) => ({ ...prev, [product.id]: e.target.value }))
                           }
-                          className="w-full text-sm border border-stone-200 rounded-lg px-3 py-2 bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                          className="w-full text-xs sm:text-sm text-stone-800 border border-stone-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#0d6e47]"
                         >
                           {product.prep_services.map((s) => (
                             <option key={s} value={s}>
@@ -508,7 +522,7 @@ export default function Chop2DoorStore() {
                     )}
 
                     <div>
-                      <label className="block text-xs font-semibold text-stone-500 mb-1">
+                      <label className="block text-xs font-medium text-stone-500 mb-1">
                         Measurement / Size
                       </label>
                       <select
@@ -520,7 +534,7 @@ export default function Chop2DoorStore() {
                             [product.id]: Number(e.target.value),
                           }))
                         }
-                        className="w-full text-sm border border-stone-200 rounded-lg px-3 py-2 bg-stone-50 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        className="w-full text-xs sm:text-sm text-stone-800 border border-stone-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#0d6e47]"
                       >
                         {sortedVariants.map((variant) => (
                           <option key={variant.id} value={variant.id}>
@@ -532,11 +546,12 @@ export default function Chop2DoorStore() {
                   </div>
 
                   <button
+                    type="button"
                     disabled={!product.in_stock}
                     onClick={() => addToCart(product)}
-                    className={`mt-4 w-full font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2 transition ${
+                    className={`mt-4 w-full font-semibold text-xs sm:text-sm py-2.5 rounded-lg flex items-center justify-center gap-1.5 transition ${
                       product.in_stock
-                        ? "bg-emerald-800 hover:bg-emerald-700 text-white"
+                        ? "bg-[#0d6e47] hover:bg-[#0a5a3a] text-white"
                         : "bg-stone-200 text-stone-500 cursor-not-allowed"
                     }`}
                   >
@@ -551,7 +566,7 @@ export default function Chop2DoorStore() {
       </main>
 
       {/* Delivery Areas Footer */}
-      <footer className="bg-stone-900 text-stone-300 py-8 px-4 mt-12">
+      <footer className="bg-stone-900 text-stone-300 py-8 px-4 sm:px-6 mt-12">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row justify-between gap-6">
           <div>
             <h4 className="text-white font-bold text-lg">CHOP2DOOR</h4>
@@ -580,7 +595,11 @@ export default function Chop2DoorStore() {
           <div className="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-lg">CHOP2DOOR Measurement Size Guide</h3>
-              <button onClick={() => setShowGuide(false)} className="p-1 rounded-lg hover:bg-stone-100">
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="p-1 rounded-lg hover:bg-stone-100"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -603,10 +622,14 @@ export default function Chop2DoorStore() {
           <div className="bg-white w-full max-w-md h-full flex flex-col justify-between overflow-y-auto">
             <div className="p-5 border-b border-stone-200 flex items-center justify-between sticky top-0 bg-white z-10">
               <div className="flex items-center gap-2">
-                <ShoppingBasket className="w-5 h-5 text-emerald-800" />
+                <ShoppingBasket className="w-5 h-5 text-[#0d6e47]" />
                 <h3 className="font-bold text-lg">Your Market Basket</h3>
               </div>
-              <button onClick={() => setCartOpen(false)} className="p-1.5 rounded-lg hover:bg-stone-100">
+              <button
+                type="button"
+                onClick={() => setCartOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-stone-100"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -629,13 +652,14 @@ export default function Chop2DoorStore() {
                           <p className="text-xs text-stone-500">
                             {[item.variety, item.prepService, item.unitLabel].filter(Boolean).join(" • ")}
                           </p>
-                          <p className="text-xs font-bold text-emerald-800 mt-1">
+                          <p className="text-xs font-bold text-[#0d6e47] mt-1">
                             GH₵ {(item.priceGhc * item.quantity).toFixed(2)}
                           </p>
                         </div>
 
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => updateQty(item.key, -1)}
                             className="p-1.5 bg-white border border-stone-200 rounded-lg hover:bg-stone-100"
                           >
@@ -647,6 +671,7 @@ export default function Chop2DoorStore() {
                           </button>
                           <span className="w-6 text-center text-sm font-bold">{item.quantity}</span>
                           <button
+                            type="button"
                             onClick={() => updateQty(item.key, 1)}
                             className="p-1.5 bg-white border border-stone-200 rounded-lg hover:bg-stone-100"
                           >
@@ -677,7 +702,7 @@ export default function Chop2DoorStore() {
                         <button
                           type="button"
                           onClick={copyMomoNumber}
-                          className="font-extrabold text-emerald-800 flex items-center gap-1 hover:underline"
+                          className="font-extrabold text-[#0d6e47] flex items-center gap-1 hover:underline"
                         >
                           <span>{MOMO_NUMBER}</span>
                           {copiedMomo ? (
@@ -696,7 +721,9 @@ export default function Chop2DoorStore() {
 
                   {/* Step 2: Delivery, GPS & Payment Proof Form */}
                   <form id="whatsapp-checkout" onSubmit={handleWhatsAppOrder} className="space-y-3 pt-1">
-                    <h4 className="font-bold text-sm text-stone-800">Step 2: Payment Proof & Delivery Location</h4>
+                    <h4 className="font-bold text-sm text-stone-800">
+                      Step 2: Payment Proof & Delivery Location
+                    </h4>
 
                     <div>
                       <label className="block text-xs font-semibold text-stone-600 mb-1">
@@ -796,7 +823,7 @@ export default function Chop2DoorStore() {
                           type="button"
                           onClick={captureGpsLocation}
                           disabled={locatingGps}
-                          className="bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition"
+                          className="bg-[#0d6e47] hover:bg-[#0a5a3a] text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition"
                         >
                           <Navigation className="w-3.5 h-3.5" />
                           {locatingGps
@@ -810,7 +837,7 @@ export default function Chop2DoorStore() {
                       {gpsError && <p className="text-[11px] text-red-600">{gpsError}</p>}
 
                       {gpsCoords && (
-                        <p className="text-[11px] text-emerald-800 font-medium">
+                        <p className="text-[11px] text-[#0d6e47] font-medium">
                           Coordinates: {gpsCoords.lat.toFixed(5)}, {gpsCoords.lng.toFixed(5)}
                         </p>
                       )}
@@ -828,7 +855,7 @@ export default function Chop2DoorStore() {
                         href={googleMapsLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0d6e47] hover:underline"
                       >
                         <ExternalLink className="w-3 h-3" />
                         Preview in Google Maps
@@ -846,42 +873,4 @@ export default function Chop2DoorStore() {
                         className="w-full text-sm border border-stone-300 rounded-lg px-3 py-2 bg-white"
                       >
                         <option>4:00 PM – 6:00 PM</option>
-                        <option>6:00 PM – 8:00 PM (After Work)</option>
-                        <option>8:00 PM – 9:30 PM (Late Evening)</option>
-                        <option>Next Morning (7:00 AM – 9:00 AM)</option>
-                      </select>
-                    </div>
-                  </form>
-                </>
-              )}
-            </div>
-
-            {cart.length > 0 && (
-              <div className="p-5 border-t border-stone-200 bg-stone-50 space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-stone-600">Foodstuffs Subtotal</span>
-                  <span className="text-xl font-extrabold text-emerald-900">
-                    GH₵ {subtotal.toFixed(2)}
-                  </span>
-                </div>
-                <button
-                  type="submit"
-                  form="whatsapp-checkout"
-                  disabled={submitting}
-                  className="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-lg transition"
-                >
-                  <MessageCircle className="w-5 h-5" />
-                  {submitting ? "Uploading & Opening WhatsApp..." : "Send Order & Receipt via WhatsApp"}
-                </button>
-                <p className="text-[11px] text-center text-stone-500 flex items-center justify-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />
-                  Attach your MoMo screenshot in WhatsApp if you didn&apos;t upload above
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+                        <option>6:00 PM – 8:0
