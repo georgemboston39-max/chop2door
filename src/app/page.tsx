@@ -1261,7 +1261,7 @@ export default function StorefrontPage() {
         </div>
 
         <div className="border-t border-emerald-900/90 px-4 py-3.5 text-center text-[11px] text-emerald-300/80">
-          © {new Date().getFullYear()} CHOP2DOOR Cape Coast • MoMo Merchant: {MOMO_NAME} ({MOMO_NUMBER})
+          © {new Date().getFullYear()} CHOP2DOOR Cape Coast • Developed by JamilTech • 0547616617
         </div>
       </footer>
 
