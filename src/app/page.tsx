@@ -1443,4 +1443,513 @@ export default function StorefrontPage() {
               </form>
 
               {trackedOrder && (
-                <div className="bg-stone-50 border border-stone-200
+                <div className="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3.5 text-xs">
+                  <div className="flex items-center justify-between border-b border-stone-200 pb-2.5">
+                    <div>
+                      <span className="font-extrabold text-sm text-emerald-950">
+                        {trackedOrder.order_code}
+                      </span>
+                      <p className="text-[11px] text-stone-500">
+                        {trackedOrder.customer_name} • {trackedOrder.delivery_zone}
+                      </p>
+                    </div>
+                    <span className="bg-amber-100 text-amber-900 font-extrabold px-2.5 py-1 rounded-full text-[11px]">
+                      GH₵ {Number(trackedOrder.subtotal_ghc).toFixed(2)}
+                    </span>
+                  </div>
+
+                  {/* Visual Progress Steps */}
+                  <div className="space-y-2">
+                    {[
+                      "Awaiting MoMo Verification",
+                      "Shopping & Milling at Market",
+                      "Out for Delivery",
+                      "Delivered",
+                    ].map((stepLabel, idx) => {
+                      const activeStep = getStatusStepIndex(trackedOrder.status);
+                      const isDone = idx <= activeStep;
+                      return (
+                        <div key={stepLabel} className="flex items-center gap-2.5">
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                              isDone
+                                ? "bg-emerald-700 text-white"
+                                : "bg-stone-200 text-stone-500"
+                            }`}
+                          >
+                            {isDone ? "✓" : idx + 1}
+                          </span>
+                          <span
+                            className={
+                              idx === activeStep
+                                ? "font-extrabold text-emerald-900"
+                                : isDone
+                                ? "font-semibold text-stone-700"
+                                : "text-stone-400"
+                            }
+                          >
+                            {stepLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Itemized Digital Receipt Breakdown */}
+                  {trackedOrder.items_summary && trackedOrder.items_summary.length > 0 && (
+                    <div className="bg-white border border-stone-200 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between text-[11px] font-extrabold text-emerald-950 border-b border-stone-100 pb-1.5">
+                        <span className="flex items-center gap-1">
+                          <FileText className="w-3.5 h-3.5 text-emerald-700" />
+                          Digital Receipt Breakdown
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] ${
+                            trackedOrder.payment_confirmed
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {trackedOrder.payment_confirmed ? "MoMo Verified" : "Pending Verification"}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                        {trackedOrder.items_summary.map((item, idx) => (
+                          <div
+                            key={`${item.productName}-${idx}`}
+                            className="flex items-start justify-between gap-2 text-[11px] border-b border-dashed border-stone-100 pb-1 last:border-b-0"
+                          >
+                            <div>
+                              <span className="font-bold text-stone-900">{item.productName}</span>
+                              <span className="text-stone-500 block">
+                                {[item.variety, item.prepService, item.unitLabel]
+                                  .filter(Boolean)
+                                  .join(" • ")}{" "}
+                                × {item.quantity}
+                              </span>
+                            </div>
+                            <span className="font-extrabold text-stone-800 shrink-0">
+                              GH₵ {(Number(item.priceGhc) * Number(item.quantity)).toFixed(2)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="border-t border-stone-200 pt-1.5 flex items-center justify-between font-extrabold text-xs text-emerald-950">
+                        <span>Total</span>
+                        <span>GH₵ {Number(trackedOrder.subtotal_ghc).toFixed(2)}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <p className="text-[11px] text-stone-600">
+                      <strong>Window:</strong> {trackedOrder.delivery_window}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handlePrintReceipt}
+                      className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold text-[11px] px-3 py-2 rounded-lg transition shrink-0"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      Print / Save Receipt
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Checkout Drawer / Modal */}
+      {cartOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
+          <div className="bg-white w-full max-w-lg h-full overflow-y-auto p-5 sm:p-6 flex flex-col justify-between space-y-6">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+                <div className="flex items-center gap-2 text-emerald-900">
+                  <ShoppingBag className="w-5 h-5" />
+                  <h2 className="font-extrabold text-lg">Your Market Basket</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCartOpen(false);
+                    setCompletedOrder(null);
+                  }}
+                  className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {reorderNotice && (
+                <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold p-3 rounded-xl">
+                  {reorderNotice}
+                </div>
+              )}
+
+              {completedOrder ? (
+                <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-5 space-y-4 text-center">
+                  <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />
+                  <div className="space-y-1">
+                    <h3 className="font-extrabold text-lg text-emerald-950">
+                      Order {completedOrder.orderCode} Recorded!
+                    </h3>
+                    <p className="text-xs text-stone-600">
+                      Total Amount: <strong>GH₵ {completedOrder.total.toFixed(2)}</strong>
+                    </p>
+                    <p className="text-[11px] text-emerald-800 font-semibold">
+                      Save your code <strong>{completedOrder.orderCode}</strong> to track progress
+                      or print your digital receipt anytime.
+                    </p>
+                  </div>
+                  <p className="text-xs text-stone-700 leading-relaxed">
+                    Click the button below to send your order details and MoMo receipt to our
+                    WhatsApp desk so we can begin shopping immediately.
+                  </p>
+                  <a
+                    href={completedOrder.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-sm py-3 px-4 rounded-xl shadow"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    Send Order & Receipt on WhatsApp
+                  </a>
+                </div>
+              ) : cart.length === 0 ? (
+                <div className="py-16 text-center space-y-4">
+                  <p className="text-sm text-stone-500">
+                    Your market basket is empty. Add foodstuffs from the catalog to place an order.
+                  </p>
+                  {savedProfile?.lastOrderItems && savedProfile.lastOrderItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleOrderAgain}
+                      className="inline-flex items-center gap-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      Load Last Order ({savedProfile.lastOrderItems.length} items)
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {/* Cart Items List */}
+                  <div className="space-y-2.5">
+                    {cart.map((item) => (
+                      <div
+                        key={item.key}
+                        className="bg-stone-50 border border-stone-200 rounded-xl p-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="space-y-0.5">
+                          <p className="font-bold text-sm text-stone-900">{item.productName}</p>
+                          <p className="text-[11px] text-stone-600">
+                            {[item.variety, item.prepService, item.unitLabel]
+                              .filter(Boolean)
+                              .join(" • ")}
+                          </p>
+                          <p className="text-xs font-extrabold text-emerald-800">
+                            GH₵ {(item.priceGhc * item.quantity).toFixed(2)}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => updateCartQuantity(item.key, -1)}
+                            className="p-1.5 rounded-lg bg-white border border-stone-300 hover:bg-stone-100"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQuantity(item.key, 1)}
+                            className="p-1.5 rounded-lg bg-white border border-stone-300 hover:bg-stone-100"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeFromCart(item.key)}
+                            className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 ml-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="bg-emerald-950 text-white rounded-xl p-3.5 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-emerald-200">Foodstuff Subtotal</span>
+                    <span className="text-lg font-extrabold text-amber-400">
+                      GH₵ {subtotalGhc.toFixed(2)}
+                    </span>
+                  </div>
+
+                  {/* Checkout Form */}
+                  <form onSubmit={handleCheckout} className="space-y-3.5">
+                    <div className="flex items-center justify-between border-b border-stone-200 pb-1.5">
+                      <h3 className="font-extrabold text-sm text-stone-900">
+                        Delivery & MoMo Payment Details
+                      </h3>
+                      {savedProfile && (
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                          Saved details auto-filled
+                        </span>
+                      )}
+                    </div>
+
+                    {submitError && (
+                      <div className="bg-red-50 border border-red-300 text-red-700 text-xs p-3 rounded-xl">
+                        {submitError}
+                      </div>
+                    )}
+
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-stone-700 mb-1">
+                          Full Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Efua Mensah"
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          className="w-full text-xs border border-stone-300 rounded-xl px-3 py-2.5"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-stone-700 mb-1">
+                          Phone / WhatsApp *
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          placeholder="e.g. 024 123 4567"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          className="w-full text-xs border border-stone-300 rounded-xl px-3 py-2.5"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-stone-700 mb-1">
+                          Cape Coast Delivery Area *
+                        </label>
+                        <select
+                          value={deliveryZone}
+                          onChange={(e) => setDeliveryZone(e.target.value)}
+                          className="w-full text-xs font-semibold border border-stone-300 rounded-xl px-3 py-2.5 bg-white"
+                        >
+                          {CAPE_COAST_ZONES.map((zone) => (
+                            <option key={zone} value={zone}>
+                              {zone}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-stone-700 mb-1">
+                          Preferred Delivery Window *
+                        </label>
+                        <select
+                          value={deliveryWindow}
+                          onChange={(e) => setDeliveryWindow(e.target.value)}
+                          className="w-full text-xs font-semibold border border-stone-300 rounded-xl px-3 py-2.5 bg-white"
+                        >
+                          <option value="12:00 PM - 2:00 PM">12:00 PM - 2:00 PM</option>
+                          <option value="4:00 PM - 6:00 PM">4:00 PM - 6:00 PM</option>
+                          <option value="6:00 PM - 8:00 PM">6:00 PM - 8:00 PM</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        Nearest Landmark / House Description
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Near Abura Total Filling Station, Blue Gate"
+                        value={landmark}
+                        onChange={(e) => setLandmark(e.target.value)}
+                        className="w-full text-xs border border-stone-300 rounded-xl px-3 py-2.5"
+                      />
+                    </div>
+
+                    {/* Customer Delivery Notes & Substitution Preference */}
+                    <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2.5 text-xs">
+                      <div>
+                        <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                          Rider / Milling Note (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Leave with security at hostel gate, or mill maize extra smooth"
+                          value={deliveryNote}
+                          onChange={(e) => setDeliveryNote(e.target.value)}
+                          className="w-full bg-white text-xs border border-stone-300 rounded-lg px-3 py-2"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-stone-700 mb-1.5">
+                          If an item/variety runs out at the market:
+                        </label>
+                        <div className="grid sm:grid-cols-2 gap-2">
+                          {[
+                            "Call / WhatsApp me first",
+                            "Replace with closest variety",
+                          ].map((option) => (
+                            <label
+                              key={option}
+                              className={`flex items-center gap-2 border rounded-lg px-2.5 py-2 cursor-pointer text-[11px] font-semibold transition ${
+                                substitutionPref === option
+                                  ? "bg-emerald-50 border-emerald-600 text-emerald-950"
+                                  : "bg-white border-stone-200 text-stone-700"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="substitutionPref"
+                                value={option}
+                                checked={substitutionPref === option}
+                                onChange={(e) => setSubstitutionPref(e.target.value)}
+                                className="accent-emerald-700"
+                              />
+                              <span>{option}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* GPS Pin Capture */}
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                          <Navigation className="w-4 h-4 text-blue-700" />
+                          Exact GPS Pin (Optional)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={captureGpsLocation}
+                          disabled={gpsLoading}
+                          className="bg-blue-700 hover:bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+                        >
+                          {gpsLoading
+                            ? "Locating..."
+                            : latitude
+                            ? "GPS Pin Captured ✓"
+                            : "Share Current GPS Pin"}
+                        </button>
+                      </div>
+                      {latitude && longitude && (
+                        <p className="text-[11px] text-blue-800">
+                          Coordinates: {latitude.toFixed(5)}, {longitude.toFixed(5)}
+                        </p>
+                      )}
+                      {gpsError && <p className="text-[11px] text-red-600">{gpsError}</p>}
+                    </div>
+
+                    {/* MoMo Payment Instructions with One-Tap Copy */}
+                    <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 space-y-2.5 text-xs">
+                      <div className="flex items-center gap-1.5 font-extrabold text-amber-950">
+                        <ShieldCheck className="w-4 h-4 text-amber-700" />
+                        <span>Mobile Money (MoMo) Payment</span>
+                      </div>
+
+                      <div className="bg-white border border-amber-200 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[10px] uppercase font-bold text-stone-500 block">
+                            Send GH₵ {subtotalGhc.toFixed(2)} to:
+                          </span>
+                          <span className="font-extrabold text-sm text-emerald-950">
+                            {MOMO_NUMBER}
+                          </span>
+                          <span className="text-[11px] text-stone-600 block">{MOMO_NAME}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyMomo}
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg font-extrabold text-xs transition shrink-0 ${
+                            copiedMomo
+                              ? "bg-emerald-700 text-white"
+                              : "bg-amber-500 hover:bg-amber-400 text-stone-950"
+                          }`}
+                        >
+                          {copiedMomo ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              Copied!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              Copy Number
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                          MoMo Transaction ID (Optional if uploading screenshot)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 48291047219"
+                          value={momoTxnId}
+                          onChange={(e) => setMomoTxnId(e.target.value)}
+                          className="w-full bg-white text-xs border border-amber-300 rounded-lg px-3 py-2"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                          Upload Payment Screenshot (Optional)
+                        </label>
+                        <label className="flex items-center gap-2 bg-white border border-dashed border-amber-400 rounded-lg px-3 py-2 cursor-pointer hover:bg-amber-100/40">
+                          <Upload className="w-4 h-4 text-amber-700" />
+                          <span className="text-stone-600 truncate">
+                            {screenshotFile ? screenshotFile.name : "Choose screenshot image..."}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => setScreenshotFile(e.target.files?.[0] || null)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm py-3 rounded-xl shadow transition flex items-center justify-center gap-2"
+                    >
+                      <Phone className="w-4 h-4" />
+                      {submitting ? "Submitting Order..." : "Place Order & Confirm on WhatsApp"}
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
