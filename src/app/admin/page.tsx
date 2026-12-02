@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase";
 import {
   Lock,
   Unlock,
@@ -24,8 +23,8 @@ import {
   Plus,
   Download,
   Printer,
-  KeyRound,
-  Send,
+  ShieldCheck,
+  TrendingUp,
 } from "lucide-react";
 
 type OrderItemSummary = {
@@ -47,6 +46,9 @@ type Order = {
   delivery_window: string;
   items_summary: OrderItemSummary[] | null;
   subtotal_ghc: number;
+  market_cost_ghc?: number | null;
+  milling_pack_ghc?: number | null;
+  rider_fee_ghc?: number | null;
   status: string;
   momo_transaction_id: string | null;
   payment_screenshot_url: string | null;
@@ -85,6 +87,12 @@ type AggregatedMarketItem = {
   orderCodes: string[];
 };
 
+type ExpenseDraft = {
+  market: string;
+  milling: string;
+  rider: string;
+};
+
 const ORDER_STATUSES = [
   "Awaiting MoMo Verification",
   "Shopping & Milling at Market",
@@ -93,45 +101,20 @@ const ORDER_STATUSES = [
   "Cancelled",
 ];
 
-const DEFAULT_ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN || "2026";
-const ADMIN_PIN_STORAGE_KEY = "chop2door_custom_admin_pin_v1";
-const ADMIN_SESSION_KEY = "chop2door_admin_unlocked_v1";
-const ADMIN_WHATSAPP_INTL = "233506680765";
-const ADMIN_WHATSAPP_DISPLAY = "050 668 0765";
-
 export default function AdminDashboard() {
-  // Auth / PIN / WhatsApp OTP Reset state
   const [unlocked, setUnlocked] = useState(false);
-  const [activePin, setActivePin] = useState(DEFAULT_ADMIN_PIN);
+  const [authChecking, setAuthChecking] = useState(true);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
 
-  // WhatsApp OTP PIN Recovery modal/flow
-  const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const [generatedOtp, setGeneratedOtp] = useState<string | null>(null);
-  const [otpInput, setOtpInput] = useState("");
-  const [newPinInput, setNewPinInput] = useState("");
-  const [confirmNewPinInput, setConfirmNewPinInput] = useState("");
-  const [otpError, setOtpError] = useState<string | null>(null);
-  const [otpSuccess, setOtpSuccess] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"orders" | "shopping" | "catalog" | "profit">("orders");
 
-  // Change PIN modal (when logged in)
-  const [changePinOpen, setChangePinOpen] = useState(false);
-  const [currentPinCheck, setCurrentPinCheck] = useState("");
-  const [updatedPinInput, setUpdatedPinInput] = useState("");
-  const [confirmUpdatedPinInput, setConfirmUpdatedPinInput] = useState("");
-  const [changePinMsg, setChangePinMsg] = useState<{ type: "error" | "success"; text: string } | null>(null);
-
-  // Navigation Tabs
-  const [activeTab, setActiveTab] = useState<"orders" | "shopping" | "catalog">("orders");
-
-  // Data state
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Order filters, bulk delete & actions
   const [statusFilter, setStatusFilter] = useState<string>("Active");
   const [orderSearch, setOrderSearch] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
@@ -141,20 +124,16 @@ export default function AdminDashboard() {
   const [copiedTicketId, setCopiedTicketId] = useState<number | null>(null);
   const [adminNotice, setAdminNotice] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
-  // Screenshot preview modal
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
-  // Market shopping list checked items
   const [checkedMarketKeys, setCheckedMarketKeys] = useState<Record<string, boolean>>({});
   const [copiedMarketList, setCopiedMarketList] = useState(false);
   const [includeUnverifiedInList, setIncludeUnverifiedInList] = useState(true);
 
-  // Catalog price edits & Quick-Add Product / Variant state
   const [variantPriceEdits, setVariantPriceEdits] = useState<Record<number, string>>({});
   const [savingProductId, setSavingProductId] = useState<number | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
 
-  // Quick-Add New Product Form
   const [showAddProductForm, setShowAddProductForm] = useState(false);
   const [newProdName, setNewProdName] = useState("");
   const [newProdCategory, setNewProdCategory] = useState("Grains & Cereals");
@@ -165,47 +144,69 @@ export default function AdminDashboard() {
   const [newProdPrice, setNewProdPrice] = useState("");
   const [creatingProduct, setCreatingProduct] = useState(false);
 
-  // Quick-Add Variant to Existing Product
   const [addingVariantProductId, setAddingVariantProductId] = useState<number | null>(null);
   const [newVarLabel, setNewVarLabel] = useState("");
   const [newVarPrice, setNewVarPrice] = useState("");
 
-  useEffect(() => {
-    try {
-      const savedCustomPin = window.localStorage.getItem(ADMIN_PIN_STORAGE_KEY);
-      if (savedCustomPin && savedCustomPin.trim()) {
-        setActivePin(savedCustomPin.trim());
-      }
-      if (window.sessionStorage.getItem(ADMIN_SESSION_KEY) === "true") {
-        setUnlocked(true);
-      }
-    } catch {
-      // Ignore storage errors
+  // Profit & Expenses state
+  const [expenseEdits, setExpenseEdits] = useState<Record<number, ExpenseDraft>>({});
+  const [savingExpenseId, setSavingExpenseId] = useState<number | null>(null);
+  const [profitPeriod, setProfitPeriod] = useState<"7d" | "30d" | "all">("7d");
+
+  const adminPost = async (payload: Record<string, unknown>) => {
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (res.status === 401) setUnlocked(false);
+      throw new Error(data.error || "Request failed");
     }
+    return data;
+  };
+
+  useEffect(() => {
+    fetch("/api/admin")
+      .then((r) => r.json())
+      .then((data) => {
+        setUnlocked(Boolean(data.authenticated));
+        setAuthChecking(false);
+      })
+      .catch(() => setAuthChecking(false));
   }, []);
 
   const loadAllData = async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
 
-    const [ordersRes, productsRes] = await Promise.all([
-      supabase
-        .from("orders")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("products")
-        .select("*, product_variants(*)")
-        .order("name"),
-    ]);
+    try {
+      const data = await adminPost({ action: "load_all" });
+      const fetchedOrders = (data.orders || []) as Order[];
+      setOrders(fetchedOrders);
 
-    if (ordersRes.data) {
-      setOrders(ordersRes.data as Order[]);
-    }
+      const expMap: Record<number, ExpenseDraft> = {};
+      fetchedOrders.forEach((o) => {
+        const riderFromSummary = (o.items_summary || []).find(
+          (i) => i.productName === "Rider Delivery Fee"
+        )?.priceGhc;
 
-    if (productsRes.data) {
-      const prods = productsRes.data as Product[];
+        expMap[o.id] = {
+          market: String(Number(o.market_cost_ghc || 0)),
+          milling: String(Number(o.milling_pack_ghc || 0)),
+          rider: String(
+            o.rider_fee_ghc !== null && o.rider_fee_ghc !== undefined
+              ? Number(o.rider_fee_ghc)
+              : Number(riderFromSummary || 0)
+          ),
+        };
+      });
+      setExpenseEdits(expMap);
+
+      const prods = (data.products || []) as Product[];
       setProducts(prods);
+
       const priceMap: Record<number, string> = {};
       prods.forEach((p) => {
         (p.product_variants || []).forEach((v) => {
@@ -213,6 +214,11 @@ export default function AdminDashboard() {
         });
       });
       setVariantPriceEdits(priceMap);
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to load admin data.",
+      });
     }
 
     setLoading(false);
@@ -225,109 +231,25 @@ export default function AdminDashboard() {
     }
   }, [unlocked]);
 
-  const handlePinSubmit = (e: React.FormEvent) => {
+  const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === activePin) {
-      setUnlocked(true);
-      setPinError(null);
-      try {
-        window.sessionStorage.setItem(ADMIN_SESSION_KEY, "true");
-      } catch {
-        // Ignore storage errors
-      }
-    } else {
-      setPinError("Incorrect Admin PIN. Please try again or reset via WhatsApp OTP.");
-    }
-  };
-
-  // Start WhatsApp OTP PIN Recovery to 050 668 0765
-  const handleSendWhatsAppOtp = () => {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
-    setOtpError(null);
-    setOtpSuccess(null);
-    setRecoveryOpen(true);
-
-    const msg = encodeURIComponent(
-      `🔐 *CHOP2DOOR Admin PIN Reset OTP*\n\nYour 6-digit recovery OTP code is: *${code}*\n\nEnter this code on the Admin Login screen to set a new PIN.`
-    );
-    window.open(`https://wa.me/${ADMIN_WHATSAPP_INTL}?text=${msg}`, "_blank", "noopener,noreferrer");
-  };
-
-  const handleConfirmOtpReset = (e: React.FormEvent) => {
-    e.preventDefault();
-    setOtpError(null);
-
-    if (!generatedOtp || otpInput.trim() !== generatedOtp) {
-      setOtpError("Invalid 6-digit OTP. Check your WhatsApp message and try again.");
-      return;
-    }
-    if (newPinInput.trim().length < 4) {
-      setOtpError("New PIN must be at least 4 digits.");
-      return;
-    }
-    if (newPinInput.trim() !== confirmNewPinInput.trim()) {
-      setOtpError("New PIN and confirmation do not match.");
-      return;
-    }
-
-    const cleanNewPin = newPinInput.trim();
-    setActivePin(cleanNewPin);
+    setLoggingIn(true);
+    setPinError(null);
     try {
-      window.localStorage.setItem(ADMIN_PIN_STORAGE_KEY, cleanNewPin);
-      window.sessionStorage.setItem(ADMIN_SESSION_KEY, "true");
-    } catch {
-      // Ignore storage errors
-    }
-
-    setOtpSuccess("Admin PIN updated successfully!");
-    setTimeout(() => {
-      setRecoveryOpen(false);
-      setGeneratedOtp(null);
-      setOtpInput("");
-      setNewPinInput("");
-      setConfirmNewPinInput("");
+      await adminPost({ action: "login", pin: pinInput.trim() });
       setUnlocked(true);
-    }, 900);
+      setPinInput("");
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : "Incorrect Admin PIN.");
+    }
+    setLoggingIn(false);
   };
 
-  // Change PIN while unlocked
-  const handleChangePinSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setChangePinMsg(null);
-
-    if (currentPinCheck.trim() !== activePin) {
-      setChangePinMsg({ type: "error", text: "Current PIN is incorrect." });
-      return;
-    }
-    if (updatedPinInput.trim().length < 4) {
-      setChangePinMsg({ type: "error", text: "New PIN must be at least 4 digits." });
-      return;
-    }
-    if (updatedPinInput.trim() !== confirmUpdatedPinInput.trim()) {
-      setChangePinMsg({ type: "error", text: "New PINs do not match." });
-      return;
-    }
-
-    const cleanPin = updatedPinInput.trim();
-    setActivePin(cleanPin);
-    try {
-      window.localStorage.setItem(ADMIN_PIN_STORAGE_KEY, cleanPin);
-    } catch {
-      // Ignore
-    }
-
-    setChangePinMsg({ type: "success", text: "Admin PIN changed successfully!" });
-    setCurrentPinCheck("");
-    setUpdatedPinInput("");
-    setConfirmUpdatedPinInput("");
-    setTimeout(() => {
-      setChangePinOpen(false);
-      setChangePinMsg(null);
-    }, 1000);
+  const handleLogout = async () => {
+    await adminPost({ action: "logout" }).catch(() => {});
+    setUnlocked(false);
   };
 
-  // Daily Reconciliation Metrics
   const metrics = useMemo(() => {
     const todayStr = new Date().toDateString();
     const todaysOrders = orders.filter(
@@ -352,7 +274,184 @@ export default function AdminDashboard() {
     };
   }, [orders]);
 
-  // Filtered Orders
+  // Profit & Expense Analytics
+  const profitOrders = useMemo(() => {
+    const now = Date.now();
+    const cutoffMs =
+      profitPeriod === "7d"
+        ? 7 * 24 * 60 * 60 * 1000
+        : profitPeriod === "30d"
+        ? 30 * 24 * 60 * 60 * 1000
+        : null;
+
+    return orders.filter((o) => {
+      if (o.status === "Cancelled") return false;
+      if (!cutoffMs) return true;
+      return now - new Date(o.created_at).getTime() <= cutoffMs;
+    });
+  }, [orders, profitPeriod]);
+
+  const profitSummary = useMemo(() => {
+    let revenue = 0;
+    let marketCost = 0;
+    let millingCost = 0;
+    let riderCost = 0;
+
+    const zoneMap = new Map<
+      string,
+      { zone: string; count: number; revenue: number; profit: number }
+    >();
+
+    profitOrders.forEach((o) => {
+      const draft = expenseEdits[o.id];
+      const rev = Number(o.subtotal_ghc || 0);
+      const mkt = draft ? parseFloat(draft.market) || 0 : Number(o.market_cost_ghc || 0);
+      const mill = draft ? parseFloat(draft.milling) || 0 : Number(o.milling_pack_ghc || 0);
+      const rider = draft ? parseFloat(draft.rider) || 0 : Number(o.rider_fee_ghc || 0);
+      const net = rev - (mkt + mill + rider);
+
+      revenue += rev;
+      marketCost += mkt;
+      millingCost += mill;
+      riderCost += rider;
+
+      const zKey = (o.delivery_zone || "Other").split("(")[0].trim();
+      const existing = zoneMap.get(zKey);
+      if (existing) {
+        existing.count += 1;
+        existing.revenue += rev;
+        existing.profit += net;
+      } else {
+        zoneMap.set(zKey, {
+          zone: zKey,
+          count: 1,
+          revenue: rev,
+          profit: net,
+        });
+      }
+    });
+
+    const totalExpenses = marketCost + millingCost + riderCost;
+    const netProfit = revenue - totalExpenses;
+    const marginPct = revenue > 0 ? (netProfit / revenue) * 100 : 0;
+
+    return {
+      orderCount: profitOrders.length,
+      revenue,
+      marketCost,
+      millingCost,
+      riderCost,
+      totalExpenses,
+      netProfit,
+      marginPct,
+      zones: Array.from(zoneMap.values()).sort((a, b) => b.revenue - a.revenue),
+    };
+  }, [profitOrders, expenseEdits]);
+
+  const handleSaveOrderExpense = async (order: Order) => {
+    const draft = expenseEdits[order.id] || { market: "0", milling: "0", rider: "0" };
+    const marketVal = Math.max(0, parseFloat(draft.market) || 0);
+    const millingVal = Math.max(0, parseFloat(draft.milling) || 0);
+    const riderVal = Math.max(0, parseFloat(draft.rider) || 0);
+
+    setSavingExpenseId(order.id);
+    setAdminNotice(null);
+    try {
+      await adminPost({
+        action: "update_order",
+        id: order.id,
+        updates: {
+          market_cost_ghc: marketVal,
+          milling_pack_ghc: millingVal,
+          rider_fee_ghc: riderVal,
+        },
+      });
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                market_cost_ghc: marketVal,
+                milling_pack_ghc: millingVal,
+                rider_fee_ghc: riderVal,
+              }
+            : o
+        )
+      );
+      setAdminNotice({
+        type: "success",
+        text: `Saved market & rider expenses for ${order.order_code}.`,
+      });
+      setTimeout(() => setAdminNotice(null), 2500);
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not save expenses.",
+      });
+    }
+    setSavingExpenseId(null);
+  };
+
+  const handleExportProfitCsv = () => {
+    if (profitOrders.length === 0) return;
+
+    const escapeCsv = (val: string | number) => {
+      const str = String(val ?? "");
+      if (str.includes(",") || str.includes('"')) return `"${str.replace(/"/g, '""')}"`;
+      return str;
+    };
+
+    const headers = [
+      "Date",
+      "Order Code",
+      "Customer",
+      "Cape Coast Zone",
+      "Revenue (GHC)",
+      "Market Cost (GHC)",
+      "Milling & Pack (GHC)",
+      "Rider Fee (GHC)",
+      "Net Profit (GHC)",
+      "Margin %",
+      "MoMo Status",
+    ];
+
+    const rows = profitOrders.map((o) => {
+      const d = expenseEdits[o.id];
+      const rev = Number(o.subtotal_ghc || 0);
+      const mkt = d ? parseFloat(d.market) || 0 : Number(o.market_cost_ghc || 0);
+      const mill = d ? parseFloat(d.milling) || 0 : Number(o.milling_pack_ghc || 0);
+      const rider = d ? parseFloat(d.rider) || 0 : Number(o.rider_fee_ghc || 0);
+      const net = rev - (mkt + mill + rider);
+      const margin = rev > 0 ? ((net / rev) * 100).toFixed(1) + "%" : "0.0%";
+
+      return [
+        new Date(o.created_at).toISOString().slice(0, 10),
+        o.order_code,
+        o.customer_name,
+        o.delivery_zone,
+        rev.toFixed(2),
+        mkt.toFixed(2),
+        mill.toFixed(2),
+        rider.toFixed(2),
+        net.toFixed(2),
+        margin,
+        o.payment_confirmed ? "Verified" : "Pending",
+      ]
+        .map(escapeCsv)
+        .join(",");
+    });
+
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `CHOP2DOOR-Profit-Ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
       if (statusFilter === "Active") {
@@ -372,7 +471,6 @@ export default function AdminDashboard() {
     });
   }, [orders, statusFilter, orderSearch]);
 
-  // CSV & Print End-of-Day Export
   const handleExportCsv = () => {
     const sourceOrders = filteredOrders.length > 0 ? filteredOrders : orders;
     if (sourceOrders.length === 0) return;
@@ -394,7 +492,7 @@ export default function AdminDashboard() {
       "Delivery Window",
       "Landmark / Notes",
       "Items",
-      "Subtotal (GHC)",
+      "Grand Total (GHC)",
       "MoMo Verified",
       "MoMo Txn ID",
       "Status",
@@ -494,7 +592,6 @@ export default function AdminDashboard() {
     printWin.document.close();
   };
 
-  // Copy Single Order Rider / Miller Ticket
   const handleCopyOrderTicket = async (order: Order) => {
     const itemsLines = (order.items_summary || [])
       .map(
@@ -525,7 +622,6 @@ export default function AdminDashboard() {
     }
   };
 
-  // Bulk Selection & Bulk Delete
   const toggleSelectOrder = (orderId: number) => {
     setSelectedOrderIds((prev) =>
       prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
@@ -544,33 +640,22 @@ export default function AdminDashboard() {
 
   const handleBulkDeleteSelected = async () => {
     if (selectedOrderIds.length === 0) return;
-    const confirmed = window.confirm(
-      `Permanently delete ${selectedOrderIds.length} selected order(s)? This cannot be undone.`
-    );
-    if (!confirmed) return;
+    if (!window.confirm(`Permanently delete ${selectedOrderIds.length} selected order(s)?`)) return;
 
     setBulkDeleting(true);
     setAdminNotice(null);
-
-    const { error } = await supabase
-      .from("orders")
-      .delete()
-      .in("id", selectedOrderIds);
-
-    if (error) {
-      setAdminNotice({
-        type: "error",
-        text: `Bulk delete failed: ${error.message}. Ensure Supabase DELETE policy is enabled on orders.`,
-      });
-    } else {
+    try {
+      await adminPost({ action: "delete_orders", ids: selectedOrderIds });
       const deletedCount = selectedOrderIds.length;
       setOrders((prev) => prev.filter((o) => !selectedOrderIds.includes(o.id)));
       setSelectedOrderIds([]);
-      setAdminNotice({
-        type: "success",
-        text: `Deleted ${deletedCount} order(s) successfully.`,
-      });
+      setAdminNotice({ type: "success", text: `Deleted ${deletedCount} order(s).` });
       setTimeout(() => setAdminNotice(null), 3500);
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Bulk delete failed.",
+      });
     }
     setBulkDeleting(false);
   };
@@ -583,33 +668,25 @@ export default function AdminDashboard() {
       return;
     }
 
-    const confirmed = window.confirm(
-      `Delete all ${cancelledOrders.length} Cancelled order(s) permanently?`
-    );
-    if (!confirmed) return;
+    if (!window.confirm(`Delete all ${cancelledOrders.length} Cancelled order(s) permanently?`)) return;
 
     setBulkDeleting(true);
     const cancelledIds = cancelledOrders.map((o) => o.id);
-    const { error } = await supabase
-      .from("orders")
-      .delete()
-      .in("id", cancelledIds);
-
-    if (error) {
-      setAdminNotice({ type: "error", text: `Could not clear cancelled orders: ${error.message}` });
-    } else {
+    try {
+      await adminPost({ action: "delete_orders", ids: cancelledIds });
       setOrders((prev) => prev.filter((o) => o.status !== "Cancelled"));
       setSelectedOrderIds((prev) => prev.filter((id) => !cancelledIds.includes(id)));
-      setAdminNotice({
-        type: "success",
-        text: `Cleared ${cancelledOrders.length} Cancelled order(s).`,
-      });
+      setAdminNotice({ type: "success", text: `Cleared ${cancelledOrders.length} Cancelled order(s).` });
       setTimeout(() => setAdminNotice(null), 3500);
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not clear cancelled orders.",
+      });
     }
     setBulkDeleting(false);
   };
 
-  // Market Shopping List Aggregator
   const marketShoppingList = useMemo(() => {
     const map = new Map<string, AggregatedMarketItem>();
 
@@ -621,6 +698,7 @@ export default function AdminDashboard() {
 
     eligibleOrders.forEach((order) => {
       (order.items_summary || []).forEach((item) => {
+        if (item.productName === "Rider Delivery Fee") return;
         const variety = (item.variety || "").trim();
         const prepService = (item.prepService || "").trim();
         const unitLabel = (item.unitLabel || "").trim();
@@ -666,11 +744,10 @@ export default function AdminDashboard() {
       setCopiedMarketList(true);
       setTimeout(() => setCopiedMarketList(false), 2500);
     } catch {
-      // Ignore clipboard error
+      // Ignore
     }
   };
 
-  // Single Order Update & Delete Handlers
   const updateOrderStatus = async (order: Order, newStatus: string) => {
     setUpdatingOrderId(order.id);
     setAdminNotice(null);
@@ -679,17 +756,16 @@ export default function AdminDashboard() {
       updates.payment_confirmed = true;
     }
 
-    const { error } = await supabase
-      .from("orders")
-      .update(updates)
-      .eq("id", order.id);
-
-    if (!error) {
+    try {
+      await adminPost({ action: "update_order", id: order.id, updates });
       setOrders((prev) =>
         prev.map((o) => (o.id === order.id ? { ...o, ...updates } : o))
       );
-    } else {
-      setAdminNotice({ type: "error", text: `Failed to update status: ${error.message}` });
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to update status.",
+      });
     }
     setUpdatingOrderId(null);
   };
@@ -703,12 +779,12 @@ export default function AdminDashboard() {
         ? "Shopping & Milling at Market"
         : order.status;
 
-    const { error } = await supabase
-      .from("orders")
-      .update({ payment_confirmed: nextPaid, status: nextStatus })
-      .eq("id", order.id);
-
-    if (!error) {
+    try {
+      await adminPost({
+        action: "update_order",
+        id: order.id,
+        updates: { payment_confirmed: nextPaid, status: nextStatus },
+      });
       setOrders((prev) =>
         prev.map((o) =>
           o.id === order.id
@@ -716,46 +792,46 @@ export default function AdminDashboard() {
             : o
         )
       );
-    } else {
-      setAdminNotice({ type: "error", text: `Failed to update payment: ${error.message}` });
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to update payment.",
+      });
     }
     setUpdatingOrderId(null);
   };
 
   const deleteOrder = async (order: Order) => {
-    const confirmed = window.confirm(
-      `Delete order ${order.order_code} (${order.customer_name} — GH₵ ${Number(
-        order.subtotal_ghc
-      ).toFixed(2)}) permanently? This cannot be undone.`
-    );
-    if (!confirmed) return;
+    if (
+      !window.confirm(
+        `Delete order ${order.order_code} (${order.customer_name} — GH₵ ${Number(
+          order.subtotal_ghc
+        ).toFixed(2)}) permanently?`
+      )
+    ) {
+      return;
+    }
 
     setDeletingOrderId(order.id);
     setAdminNotice(null);
-
-    const { error } = await supabase
-      .from("orders")
-      .delete()
-      .eq("id", order.id);
-
-    if (error) {
-      setAdminNotice({
-        type: "error",
-        text: `Could not delete order ${order.order_code}: ${error.message}. Ensure Supabase DELETE policy is enabled on orders.`,
-      });
-    } else {
+    try {
+      await adminPost({ action: "delete_orders", ids: [order.id] });
       setOrders((prev) => prev.filter((o) => o.id !== order.id));
       setSelectedOrderIds((prev) => prev.filter((id) => id !== order.id));
       setAdminNotice({
         type: "success",
-        text: `Order ${order.order_code} has been permanently deleted.`,
+        text: `Order ${order.order_code} permanently deleted.`,
       });
       setTimeout(() => setAdminNotice(null), 3500);
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not delete order.",
+      });
     }
     setDeletingOrderId(null);
   };
 
-  // Format Ghana Phone for wa.me
   const formatGhanaWhatsAppUrl = (order: Order) => {
     const digits = order.customer_phone.replace(/\D/g, "");
     const intlPhone = digits.startsWith("0")
@@ -780,7 +856,6 @@ export default function AdminDashboard() {
     return `https://wa.me/${intlPhone}?text=${encodeURIComponent(statusText)}`;
   };
 
-  // Quick-Add Product & Variants Handlers
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProdName.trim() || !newProdUnitLabel.trim() || !newProdPrice.trim()) return;
@@ -803,43 +878,26 @@ export default function AdminDashboard() {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const { data: createdProd, error: prodErr } = await supabase
-      .from("products")
-      .insert({
-        name: newProdName.trim(),
-        category: newProdCategory.trim() || "General",
-        varieties: varietiesArr.length > 0 ? varietiesArr : null,
-        prep_services: prepArr.length > 0 ? prepArr : null,
-        notes: newProdNotes.trim() || null,
-        in_stock: true,
-      })
-      .select()
-      .single();
-
-    if (prodErr || !createdProd) {
-      setAdminNotice({
-        type: "error",
-        text: `Failed to add product: ${prodErr?.message || "Check Supabase insert policy."}`,
+    try {
+      await adminPost({
+        action: "create_product",
+        product: {
+          name: newProdName.trim(),
+          category: newProdCategory.trim() || "General",
+          varieties: varietiesArr.length > 0 ? varietiesArr : null,
+          prep_services: prepArr.length > 0 ? prepArr : null,
+          notes: newProdNotes.trim() || null,
+          in_stock: true,
+        },
+        variant: {
+          unit_label: newProdUnitLabel.trim(),
+          price_ghc: parsedPrice,
+        },
       });
-      setCreatingProduct(false);
-      return;
-    }
 
-    const { error: varErr } = await supabase.from("product_variants").insert({
-      product_id: createdProd.id,
-      unit_label: newProdUnitLabel.trim(),
-      price_ghc: parsedPrice,
-    });
-
-    if (varErr) {
-      setAdminNotice({
-        type: "error",
-        text: `Product created, but initial size failed: ${varErr.message}`,
-      });
-    } else {
       setAdminNotice({
         type: "success",
-        text: `Added "${createdProd.name}" (${newProdUnitLabel.trim()} — GH₵ ${parsedPrice.toFixed(2)}) to storefront!`,
+        text: `Added "${newProdName.trim()}" (${newProdUnitLabel.trim()} — GH₵ ${parsedPrice.toFixed(2)})!`,
       });
       setNewProdName("");
       setNewProdVarieties("");
@@ -848,9 +906,13 @@ export default function AdminDashboard() {
       setNewProdUnitLabel("1 Cup");
       setNewProdPrice("");
       setShowAddProductForm(false);
+      await loadAllData(true);
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to add product.",
+      });
     }
-
-    await loadAllData(true);
     setCreatingProduct(false);
   };
 
@@ -860,71 +922,82 @@ export default function AdminDashboard() {
     if (Number.isNaN(parsedPrice) || parsedPrice <= 0) return;
 
     setSavingProductId(productId);
-    const { error } = await supabase.from("product_variants").insert({
-      product_id: productId,
-      unit_label: newVarLabel.trim(),
-      price_ghc: parsedPrice,
-    });
-
-    if (error) {
-      setAdminNotice({ type: "error", text: `Failed to add size: ${error.message}` });
-    } else {
+    try {
+      await adminPost({
+        action: "add_variant",
+        product_id: productId,
+        unit_label: newVarLabel.trim(),
+        price_ghc: parsedPrice,
+      });
       setAddingVariantProductId(null);
       setNewVarLabel("");
       setNewVarPrice("");
       setAdminNotice({ type: "success", text: "New measurement size added!" });
       setTimeout(() => setAdminNotice(null), 3000);
+      await loadAllData(true);
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to add size.",
+      });
     }
-
-    await loadAllData(true);
     setSavingProductId(null);
   };
 
   const handleDeleteVariant = async (variantId: number, unitLabel: string) => {
     if (!window.confirm(`Remove measurement option "${unitLabel}"?`)) return;
-    const { error } = await supabase
-      .from("product_variants")
-      .delete()
-      .eq("id", variantId);
-
-    if (!error) {
+    try {
+      await adminPost({ action: "delete_variant", id: variantId });
       await loadAllData(true);
-    } else {
-      setAdminNotice({ type: "error", text: `Could not delete size: ${error.message}` });
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not delete size.",
+      });
     }
   };
 
   const toggleProductStock = async (product: Product) => {
     setSavingProductId(product.id);
     const nextStock = !product.in_stock;
-    const { error } = await supabase
-      .from("products")
-      .update({ in_stock: nextStock })
-      .eq("id", product.id);
-
-    if (!error) {
+    try {
+      await adminPost({ action: "toggle_stock", id: product.id, in_stock: nextStock });
       setProducts((prev) =>
         prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
       );
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to update stock.",
+      });
     }
     setSavingProductId(null);
   };
 
   const saveVariantPrices = async (product: Product) => {
     setSavingProductId(product.id);
+    const updates: Array<{ id: number; price_ghc: number }> = [];
     for (const v of product.product_variants || []) {
       const parsed = parseFloat(variantPriceEdits[v.id]);
       if (!Number.isNaN(parsed) && parsed !== Number(v.price_ghc)) {
-        await supabase
-          .from("product_variants")
-          .update({ price_ghc: parsed })
-          .eq("id", v.id);
+        updates.push({ id: v.id, price_ghc: parsed });
       }
     }
-    await loadAllData(true);
+
+    try {
+      if (updates.length > 0) {
+        await adminPost({ action: "update_variants", updates });
+      }
+      await loadAllData(true);
+      setAdminNotice({ type: "success", text: `Saved prices for ${product.name}.` });
+      setTimeout(() => setAdminNotice(null), 2500);
+    } catch (err) {
+      setAdminNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to save prices.",
+      });
+    }
     setSavingProductId(null);
-    setAdminNotice({ type: "success", text: `Saved prices for ${product.name}.` });
-    setTimeout(() => setAdminNotice(null), 2500);
   };
 
   const filteredCatalog = useMemo(() => {
@@ -937,7 +1010,14 @@ export default function AdminDashboard() {
     );
   }, [products, catalogSearch]);
 
-  // PIN Lock & WhatsApp OTP Recovery Screen
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-emerald-950 flex items-center justify-center text-emerald-100 text-sm">
+        Verifying secure admin session...
+      </div>
+    );
+  }
+
   if (!unlocked) {
     return (
       <div className="min-h-screen bg-emerald-950 flex items-center justify-center p-4">
@@ -948,129 +1028,35 @@ export default function AdminDashboard() {
             </div>
             <h1 className="font-extrabold text-lg text-emerald-950">CHOP2DOOR Admin</h1>
             <p className="text-xs text-stone-500">
-              Enter your Admin PIN to manage market orders, shopping lists & prices
+              Server-protected operations desk for Cape Coast market orders & pricing
             </p>
           </div>
 
-          {!recoveryOpen ? (
-            <>
-              <form onSubmit={handlePinSubmit} className="space-y-3">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  placeholder="Enter Admin PIN"
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  className="w-full text-center tracking-widest font-extrabold text-base border border-stone-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                />
-                {pinError && (
-                  <p className="text-xs text-red-600 text-center font-semibold">{pinError}</p>
-                )}
-                <button
-                  type="submit"
-                  className="w-full bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold text-sm py-3 rounded-xl transition"
-                >
-                  Unlock Dashboard
-                </button>
-              </form>
+          <form onSubmit={handlePinSubmit} className="space-y-3">
+            <input
+              type="password"
+              inputMode="numeric"
+              placeholder="Enter Admin PIN"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              className="w-full text-center tracking-widest font-extrabold text-base border border-stone-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+            />
+            {pinError && (
+              <p className="text-xs text-red-600 text-center font-semibold">{pinError}</p>
+            )}
+            <button
+              type="submit"
+              disabled={loggingIn}
+              className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm py-3 rounded-xl transition"
+            >
+              {loggingIn ? "Verifying PIN..." : "Unlock Dashboard"}
+            </button>
+          </form>
 
-              <div className="pt-3 border-t border-stone-100 text-center space-y-2">
-                <button
-                  type="button"
-                  onClick={handleSendWhatsAppOtp}
-                  className="w-full inline-flex items-center justify-center gap-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-extrabold py-2.5 px-3 rounded-xl transition"
-                >
-                  <Send className="w-3.5 h-3.5 text-emerald-800" />
-                  Forgot PIN? Send OTP to WhatsApp ({ADMIN_WHATSAPP_DISPLAY})
-                </button>
-              </div>
-            </>
-          ) : (
-            <form onSubmit={handleConfirmOtpReset} className="space-y-3">
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-950 space-y-1">
-                <p className="font-extrabold">WhatsApp OTP Sent to {ADMIN_WHATSAPP_DISPLAY}</p>
-                <p className="text-[11px] text-stone-600">
-                  Send the pre-filled WhatsApp message to yourself to view your 6-digit OTP code,
-                  then enter it below to set a new PIN.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleSendWhatsAppOtp}
-                  className="text-[11px] font-extrabold text-emerald-800 underline pt-0.5"
-                >
-                  Resend OTP on WhatsApp
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-stone-700 mb-1">
-                  6-Digit WhatsApp OTP *
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  required
-                  placeholder="e.g. 482910"
-                  value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value)}
-                  className="w-full text-center tracking-widest font-extrabold text-sm border border-stone-300 rounded-xl px-3 py-2.5"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-stone-700 mb-1">
-                  New Admin PIN (min 4 digits) *
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  required
-                  placeholder="Enter new PIN"
-                  value={newPinInput}
-                  onChange={(e) => setNewPinInput(e.target.value)}
-                  className="w-full text-center tracking-widest font-extrabold text-sm border border-stone-300 rounded-xl px-3 py-2.5"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-stone-700 mb-1">
-                  Confirm New PIN *
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  required
-                  placeholder="Re-enter new PIN"
-                  value={confirmNewPinInput}
-                  onChange={(e) => setConfirmNewPinInput(e.target.value)}
-                  className="w-full text-center tracking-widest font-extrabold text-sm border border-stone-300 rounded-xl px-3 py-2.5"
-                />
-              </div>
-
-              {otpError && <p className="text-xs text-red-600 font-semibold">{otpError}</p>}
-              {otpSuccess && <p className="text-xs text-emerald-700 font-bold">{otpSuccess}</p>}
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRecoveryOpen(false);
-                    setOtpError(null);
-                  }}
-                  className="flex-1 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs py-2.5 rounded-xl"
-                >
-                  Back
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold text-xs py-2.5 rounded-xl"
-                >
-                  Reset PIN & Unlock
-                </button>
-              </div>
-            </form>
-          )}
+          <p className="text-[11px] text-center text-stone-400 flex items-center justify-center gap-1">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+            Protected by Server-Side Session &amp; RLS
+          </p>
         </div>
       </div>
     );
@@ -1078,7 +1064,6 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-stone-100 text-stone-900 pb-12">
-      {/* Top Admin Header */}
       <header className="sticky top-0 z-30 bg-emerald-950 text-white shadow-md">
         <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -1093,19 +1078,6 @@ export default function AdminDashboard() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setChangePinMsg(null);
-                setChangePinOpen(true);
-              }}
-              title="Change Admin PIN"
-              className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-amber-300 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Change PIN</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => loadAllData(true)}
               disabled={refreshing}
               className="inline-flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition"
@@ -1116,14 +1088,7 @@ export default function AdminDashboard() {
 
             <button
               type="button"
-              onClick={() => {
-                setUnlocked(false);
-                try {
-                  window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
-                } catch {
-                  // Ignore
-                }
-              }}
+              onClick={handleLogout}
               className="inline-flex items-center gap-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition"
             >
               <Unlock className="w-3.5 h-3.5" />
@@ -1205,53 +1170,65 @@ export default function AdminDashboard() {
         </section>
 
         {/* Main Workspace Tabs */}
-        <div className="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs">
           <button
             type="button"
             onClick={() => setActiveTab("orders")}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition ${
+            className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition ${
               activeTab === "orders"
                 ? "bg-emerald-900 text-amber-300 shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
             }`}
           >
-            <ClipboardList className="w-4 h-4" />
+            <ClipboardList className="w-4 h-4 shrink-0" />
             <span>Orders ({metrics.activeCount})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("shopping")}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition ${
+            className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition ${
               activeTab === "shopping"
                 ? "bg-emerald-900 text-amber-300 shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
             }`}
           >
-            <ShoppingCart className="w-4 h-4" />
+            <ShoppingCart className="w-4 h-4 shrink-0" />
             <span>Market List ({marketShoppingList.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("catalog")}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition ${
+            className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition ${
               activeTab === "catalog"
                 ? "bg-emerald-900 text-amber-300 shadow-xs"
                 : "text-stone-600 hover:bg-stone-100"
             }`}
           >
-            <Package className="w-4 h-4" />
-            <span>Stock & Prices</span>
+            <Package className="w-4 h-4 shrink-0" />
+            <span>Stock &amp; Prices</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("profit")}
+            className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition ${
+              activeTab === "profit"
+                ? "bg-emerald-900 text-amber-300 shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            <TrendingUp className="w-4 h-4 shrink-0" />
+            <span>Profit &amp; Expenses</span>
           </button>
         </div>
 
         {loading ? (
           <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center text-sm text-stone-500">
-            Loading CHOP2DOOR orders and market inventory...
+            Loading CHOP2DOOR orders, profit ledger, and market inventory...
           </div>
         ) : activeTab === "orders" ? (
-          /* ================= TAB 1: ORDERS, EXPORT, BULK DELETE & WHATSAPP DISPATCH ================= */
           <section className="space-y-4">
             <div className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3">
               <div className="flex flex-col md:flex-row md:items-center gap-2.5">
@@ -1266,7 +1243,6 @@ export default function AdminDashboard() {
                   />
                 </div>
 
-                {/* CSV & Print Export Buttons */}
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
@@ -1304,7 +1280,6 @@ export default function AdminDashboard() {
                 ))}
               </div>
 
-              {/* Bulk Delete / Cleanup Bar */}
               <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <label className="inline-flex items-center gap-2 font-bold text-stone-700 cursor-pointer">
                   <input
@@ -1360,7 +1335,6 @@ export default function AdminDashboard() {
                         isSelected ? "border-red-400 ring-1 ring-red-200" : "border-stone-200"
                       }`}
                     >
-                      {/* Header Row */}
                       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-100 pb-3">
                         <div className="flex items-start gap-2.5">
                           <input
@@ -1368,7 +1342,6 @@ export default function AdminDashboard() {
                             checked={isSelected}
                             onChange={() => toggleSelectOrder(order.id)}
                             className="mt-1 w-4 h-4 accent-red-600 cursor-pointer"
-                            title="Select order for bulk delete"
                           />
                           <div>
                             <div className="flex items-center gap-2">
@@ -1407,7 +1380,6 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      {/* Delivery & Notes */}
                       <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-3 text-xs space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-extrabold text-stone-900 flex items-center gap-1.5">
@@ -1437,10 +1409,9 @@ export default function AdminDashboard() {
                         )}
                       </div>
 
-                      {/* Ordered Items List */}
                       <div className="space-y-1.5">
                         <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-500">
-                          Items to Shop & Mill
+                          Items &amp; Delivery Breakdown
                         </p>
                         <div className="divide-y divide-stone-100 border border-stone-200 rounded-xl px-3">
                           {(order.items_summary || []).map((item, idx) => (
@@ -1466,7 +1437,6 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      {/* Action Controls */}
                       <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <button
@@ -1526,7 +1496,6 @@ export default function AdminDashboard() {
                             type="button"
                             disabled={deletingOrderId === order.id}
                             onClick={() => deleteOrder(order)}
-                            title="Delete Order Permanently"
                             className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold px-2.5 py-2 rounded-xl transition disabled:opacity-50"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1557,15 +1526,14 @@ export default function AdminDashboard() {
             )}
           </section>
         ) : activeTab === "shopping" ? (
-          /* ================= TAB 2: KOTOKURABA / ABURA MARKET SHOPPING LIST ================= */
           <section className="bg-white border border-stone-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-stone-200 pb-4">
               <div>
                 <h2 className="font-extrabold text-base sm:text-lg text-emerald-950">
-                  Kotokuraba & Abura Market Shopping Checklist
+                  Kotokuraba &amp; Abura Market Shopping Checklist
                 </h2>
                 <p className="text-xs text-stone-500">
-                  Combined quantities across all open orders—tap items as you buy & mill them
+                  Combined quantities across all open orders—tap items as you buy &amp; mill them
                 </p>
               </div>
 
@@ -1661,8 +1629,7 @@ export default function AdminDashboard() {
               </div>
             )}
           </section>
-        ) : (
-          /* ================= TAB 3: QUICK-ADD PRODUCTS, VARIANTS & STOCK MANAGER ================= */
+        ) : activeTab === "catalog" ? (
           <section className="space-y-4">
             <div className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
@@ -1687,7 +1654,6 @@ export default function AdminDashboard() {
                 </button>
               </div>
 
-              {/* Quick-Add New Product Form */}
               {showAddProductForm && (
                 <form
                   onSubmit={handleCreateProduct}
@@ -1868,7 +1834,6 @@ export default function AdminDashboard() {
                             <button
                               type="button"
                               onClick={() => handleDeleteVariant(variant.id, variant.unit_label)}
-                              title="Delete Measurement Option"
                               className="p-1 text-red-500 hover:bg-red-50 rounded"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1878,7 +1843,6 @@ export default function AdminDashboard() {
                       ))}
                   </div>
 
-                  {/* Quick-Add New Size / Price Row */}
                   {addingVariantProductId === product.id ? (
                     <div className="bg-stone-50 border border-stone-200 rounded-xl p-2.5 space-y-2 text-xs">
                       <div className="grid grid-cols-2 gap-2">
@@ -1947,88 +1911,307 @@ export default function AdminDashboard() {
               ))}
             </div>
           </section>
+        ) : (
+          /* TAB 4: LIVE PROFIT & EXPENSE TRACKER + ZONE BREAKDOWN */
+          <section className="space-y-5">
+            {/* Period Filter & Export Header */}
+            <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-extrabold text-base text-emerald-950">
+                  Profit &amp; Expense Ledger
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Enter your actual Kotokuraba/Abura market purchase, milling, and rider payouts per order
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex bg-stone-100 p-1 rounded-xl text-xs font-bold">
+                  {[
+                    { id: "7d", label: "Last 7 Days" },
+                    { id: "30d", label: "Last 30 Days" },
+                    { id: "all", label: "All Time" },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setProfitPeriod(tab.id as "7d" | "30d" | "all")}
+                      className={`px-3 py-1.5 rounded-lg transition ${
+                        profitPeriod === tab.id
+                          ? "bg-emerald-900 text-amber-300"
+                          : "text-stone-700 hover:bg-stone-200"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleExportProfitCsv}
+                  className="inline-flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition"
+                >
+                  <Download className="w-3.5 h-3.5 text-amber-300" />
+                  Export Profit CSV
+                </button>
+              </div>
+            </div>
+
+            {/* Financial KPI Summary Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase">
+                  Gross Revenue ({profitSummary.orderCount} orders)
+                </span>
+                <p className="text-xl font-black text-stone-900 mt-1">
+                  GH₵ {profitSummary.revenue.toFixed(2)}
+                </p>
+                <span className="text-[11px] text-stone-500">Excludes cancelled orders</span>
+              </div>
+
+              <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase">
+                  Total Expenses
+                </span>
+                <p className="text-xl font-black text-red-700 mt-1">
+                  GH₵ {profitSummary.totalExpenses.toFixed(2)}
+                </p>
+                <span className="text-[11px] text-stone-500">
+                  Mkt: {profitSummary.marketCost.toFixed(0)} • Mill: {profitSummary.millingCost.toFixed(0)} • Rider: {profitSummary.riderCost.toFixed(0)}
+                </span>
+              </div>
+
+              <div className="bg-emerald-950 text-white rounded-2xl p-4 shadow-xs">
+                <span className="text-[11px] font-bold text-emerald-300 uppercase">
+                  Net Take-Home Profit
+                </span>
+                <p className="text-xl font-black text-amber-400 mt-1">
+                  GH₵ {profitSummary.netProfit.toFixed(2)}
+                </p>
+                <span className="text-[11px] text-emerald-200">After all market &amp; rider costs</span>
+              </div>
+
+              <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase">
+                  Net Profit Margin
+                </span>
+                <p
+                  className={`text-xl font-black mt-1 ${
+                    profitSummary.marginPct >= 15
+                      ? "text-emerald-700"
+                      : profitSummary.marginPct > 0
+                      ? "text-amber-600"
+                      : "text-red-600"
+                  }`}
+                >
+                  {profitSummary.marginPct.toFixed(1)}%
+                </p>
+                <span className="text-[11px] text-stone-500">Target healthy range: 15% – 25%</span>
+              </div>
+            </div>
+
+            {/* Per-Order Profit & Expense Entry Table */}
+            <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs">
+              <div className="px-4 py-3 bg-emerald-950 text-white flex items-center justify-between">
+                <span className="font-extrabold text-xs uppercase tracking-wider">
+                  Per-Order Expense &amp; Net Profit Breakdown
+                </span>
+                <span className="text-[11px] text-amber-300 font-semibold">
+                  Edit costs &amp; tap Save
+                </span>
+              </div>
+
+              {profitOrders.length === 0 ? (
+                <div className="p-10 text-center text-sm text-stone-500">
+                  No orders in this date range yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-stone-100 border-b border-stone-200 text-stone-700 font-extrabold">
+                        <th className="py-2.5 px-3">Order &amp; Date</th>
+                        <th className="py-2.5 px-3">Customer / Zone</th>
+                        <th className="py-2.5 px-3 text-right">Revenue</th>
+                        <th className="py-2.5 px-3 text-right">Market Cost</th>
+                        <th className="py-2.5 px-3 text-right">Milling/Pack</th>
+                        <th className="py-2.5 px-3 text-right">Rider Fee</th>
+                        <th className="py-2.5 px-3 text-right">Net Profit</th>
+                        <th className="py-2.5 px-3 text-right">Margin</th>
+                        <th className="py-2.5 px-3 text-center">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200">
+                      {profitOrders.map((order) => {
+                        const draft = expenseEdits[order.id] || {
+                          market: "0",
+                          milling: "0",
+                          rider: "0",
+                        };
+                        const rev = Number(order.subtotal_ghc || 0);
+                        const mkt = parseFloat(draft.market) || 0;
+                        const mill = parseFloat(draft.milling) || 0;
+                        const rider = parseFloat(draft.rider) || 0;
+                        const net = rev - (mkt + mill + rider);
+                        const margin = rev > 0 ? (net / rev) * 100 : 0;
+
+                        return (
+                          <tr key={order.id} className="hover:bg-stone-50">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <span className="font-extrabold text-emerald-950 block">
+                                {order.order_code}
+                              </span>
+                              <span className="text-[10px] text-stone-500">
+                                {new Date(order.created_at).toLocaleDateString("en-GH", {
+                                  month: "short",
+                                  day: "numeric",
+                                })}
+                              </span>
+                            </td>
+
+                            <td className="py-2.5 px-3">
+                              <span className="font-bold text-stone-900 block">
+                                {order.customer_name}
+                              </span>
+                              <span className="text-[11px] text-stone-500">
+                                {order.delivery_zone.split("(")[0].trim()}
+                              </span>
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right font-extrabold text-stone-900 whitespace-nowrap">
+                              GH₵ {rev.toFixed(2)}
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right">
+                              <input
+                                type="number"
+                                step="0.50"
+                                min="0"
+                                value={draft.market}
+                                onChange={(e) =>
+                                  setExpenseEdits((prev) => ({
+                                    ...prev,
+                                    [order.id]: { ...draft, market: e.target.value },
+                                  }))
+                                }
+                                className="w-20 text-right font-bold border border-stone-300 rounded-lg px-2 py-1 bg-white"
+                              />
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right">
+                              <input
+                                type="number"
+                                step="0.50"
+                                min="0"
+                                value={draft.milling}
+                                onChange={(e) =>
+                                  setExpenseEdits((prev) => ({
+                                    ...prev,
+                                    [order.id]: { ...draft, milling: e.target.value },
+                                  }))
+                                }
+                                className="w-20 text-right font-bold border border-stone-300 rounded-lg px-2 py-1 bg-white"
+                              />
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right">
+                              <input
+                                type="number"
+                                step="0.50"
+                                min="0"
+                                value={draft.rider}
+                                onChange={(e) =>
+                                  setExpenseEdits((prev) => ({
+                                    ...prev,
+                                    [order.id]: { ...draft, rider: e.target.value },
+                                  }))
+                                }
+                                className="w-20 text-right font-bold border border-stone-300 rounded-lg px-2 py-1 bg-white"
+                              />
+                            </td>
+
+                            <td
+                              className={`py-2.5 px-3 text-right font-black whitespace-nowrap ${
+                                net >= 0 ? "text-emerald-700" : "text-red-600"
+                              }`}
+                            >
+                              GH₵ {net.toFixed(2)}
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right font-bold text-stone-700 whitespace-nowrap">
+                              {margin.toFixed(1)}%
+                            </td>
+
+                            <td className="py-2.5 px-3 text-center">
+                              <button
+                                type="button"
+                                disabled={savingExpenseId === order.id}
+                                onClick={() => handleSaveOrderExpense(order)}
+                                className="inline-flex items-center gap-1 bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-[11px] px-2.5 py-1.5 rounded-lg transition"
+                              >
+                                <Save className="w-3 h-3" />
+                                {savingExpenseId === order.id ? "..." : "Save"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Cape Coast Zone Profitability Breakdown */}
+            {profitSummary.zones.length > 0 && (
+              <div className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
+                <h3 className="font-extrabold text-sm text-emerald-950">
+                  Profitability by Cape Coast Delivery Zone
+                </h3>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {profitSummary.zones.map((z) => {
+                    const sharePct =
+                      profitSummary.revenue > 0
+                        ? Math.min(100, Math.round((z.revenue / profitSummary.revenue) * 100))
+                        : 0;
+                    return (
+                      <div
+                        key={z.zone}
+                        className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between font-extrabold">
+                          <span className="text-stone-900">{z.zone}</span>
+                          <span className="text-emerald-800">{z.count} order(s)</span>
+                        </div>
+                        <div className="w-full bg-stone-200 h-2 rounded-full overflow-hidden">
+                          <div
+                            className="bg-emerald-700 h-full rounded-full"
+                            style={{ width: `${sharePct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-stone-600">
+                            Rev: <strong>GH₵ {z.revenue.toFixed(2)}</strong>
+                          </span>
+                          <span
+                            className={`font-extrabold ${
+                              z.profit >= 0 ? "text-emerald-700" : "text-red-600"
+                            }`}
+                          >
+                            Profit: GH₵ {z.profit.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
         )}
       </main>
 
-      {/* Change Admin PIN Modal */}
-      {changePinOpen && (
-        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden">
-            <div className="bg-emerald-950 text-white px-5 py-3.5 flex items-center justify-between">
-              <span className="font-extrabold text-sm flex items-center gap-1.5">
-                <KeyRound className="w-4 h-4 text-amber-400" />
-                Change Admin PIN
-              </span>
-              <button
-                type="button"
-                onClick={() => setChangePinOpen(false)}
-                className="p-1 rounded-lg hover:bg-emerald-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleChangePinSubmit} className="p-5 space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">Current PIN *</label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  required
-                  value={currentPinCheck}
-                  onChange={(e) => setCurrentPinCheck(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">
-                  New PIN (min 4 digits) *
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  required
-                  value={updatedPinInput}
-                  onChange={(e) => setUpdatedPinInput(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">Confirm New PIN *</label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  required
-                  value={confirmUpdatedPinInput}
-                  onChange={(e) => setConfirmUpdatedPinInput(e.target.value)}
-                  className="w-full border border-stone-300 rounded-xl px-3 py-2.5"
-                />
-              </div>
-
-              {changePinMsg && (
-                <p
-                  className={`font-bold ${
-                    changePinMsg.type === "error" ? "text-red-600" : "text-emerald-700"
-                  }`}
-                >
-                  {changePinMsg.text}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                className="w-full bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold py-2.5 rounded-xl"
-              >
-                Save New Admin PIN
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MoMo Screenshot Modal */}
       {previewImageUrl && (
         <div
           onClick={() => setPreviewImageUrl(null)}
