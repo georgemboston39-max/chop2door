@@ -20,6 +20,7 @@ import {
   Eye,
   X,
   Save,
+  Trash2,
 } from "lucide-react";
 
 type OrderItemSummary = {
@@ -104,10 +105,12 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Order filters
+  // Order filters & actions
   const [statusFilter, setStatusFilter] = useState<string>("Active");
   const [orderSearch, setOrderSearch] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
+  const [deletingOrderId, setDeletingOrderId] = useState<number | null>(null);
+  const [adminNotice, setAdminNotice] = useState<{ type: "error" | "success"; text: string } | null>(null);
 
   // Screenshot preview modal
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
@@ -310,9 +313,10 @@ export default function AdminDashboard() {
     }
   };
 
-  // Order Update Handlers
+  // Order Update & Delete Handlers
   const updateOrderStatus = async (order: Order, newStatus: string) => {
     setUpdatingOrderId(order.id);
+    setAdminNotice(null);
     const updates: Partial<Order> = { status: newStatus };
     if (newStatus === "Shopping & Milling at Market" && !order.payment_confirmed) {
       updates.payment_confirmed = true;
@@ -327,12 +331,15 @@ export default function AdminDashboard() {
       setOrders((prev) =>
         prev.map((o) => (o.id === order.id ? { ...o, ...updates } : o))
       );
+    } else {
+      setAdminNotice({ type: "error", text: `Failed to update status: ${error.message}` });
     }
     setUpdatingOrderId(null);
   };
 
   const togglePaymentConfirmed = async (order: Order) => {
     setUpdatingOrderId(order.id);
+    setAdminNotice(null);
     const nextPaid = !order.payment_confirmed;
     const nextStatus =
       nextPaid && order.status === "Awaiting MoMo Verification"
@@ -352,8 +359,42 @@ export default function AdminDashboard() {
             : o
         )
       );
+    } else {
+      setAdminNotice({ type: "error", text: `Failed to update payment: ${error.message}` });
     }
     setUpdatingOrderId(null);
+  };
+
+  const deleteOrder = async (order: Order) => {
+    const confirmed = window.confirm(
+      `Delete order ${order.order_code} (${order.customer_name} — GH₵ ${Number(
+        order.subtotal_ghc
+      ).toFixed(2)}) permanently? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingOrderId(order.id);
+    setAdminNotice(null);
+
+    const { error } = await supabase
+      .from("orders")
+      .delete()
+      .eq("id", order.id);
+
+    if (error) {
+      setAdminNotice({
+        type: "error",
+        text: `Could not delete order ${order.order_code}: ${error.message}. Ensure Supabase DELETE policy is enabled on orders.`,
+      });
+    } else {
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
+      setAdminNotice({
+        type: "success",
+        text: `Order ${order.order_code} has been permanently deleted.`,
+      });
+      setTimeout(() => setAdminNotice(null), 3500);
+    }
+    setDeletingOrderId(null);
   };
 
   // Format Ghana Phone for wa.me
@@ -521,6 +562,25 @@ export default function AdminDashboard() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-5 space-y-5">
+        {adminNotice && (
+          <div
+            className={`rounded-xl border px-4 py-3 text-xs font-bold flex items-center justify-between gap-2 ${
+              adminNotice.type === "error"
+                ? "bg-red-50 border-red-300 text-red-800"
+                : "bg-emerald-50 border-emerald-300 text-emerald-900"
+            }`}
+          >
+            <span>{adminNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setAdminNotice(null)}
+              className="p-1 rounded hover:bg-black/5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Daily Sales & MoMo Reconciliation Summary */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
@@ -796,6 +856,17 @@ export default function AdminDashboard() {
                           <MessageCircle className="w-3.5 h-3.5 text-amber-300" />
                           Notify on WhatsApp
                         </a>
+
+                        <button
+                          type="button"
+                          disabled={deletingOrderId === order.id}
+                          onClick={() => deleteOrder(order)}
+                          title="Delete Order Permanently"
+                          className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold px-2.5 py-2 rounded-xl transition disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{deletingOrderId === order.id ? "Deleting..." : "Delete"}</span>
+                        </button>
                       </div>
 
                       <div className="flex items-center gap-2">
