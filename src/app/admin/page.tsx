@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import {
   Lock,
   Unlock,
@@ -23,8 +24,8 @@ import {
   Plus,
   Download,
   Printer,
-  ShieldCheck,
   TrendingUp,
+  KeyRound,
 } from "lucide-react";
 
 type OrderItemSummary = {
@@ -103,10 +104,16 @@ const ORDER_STATUSES = [
 
 export default function AdminDashboard() {
   const [unlocked, setUnlocked] = useState(false);
-  const [authChecking, setAuthChecking] = useState(true);
+  const [activePin, setActivePin] = useState("2026");
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
-  const [loggingIn, setLoggingIn] = useState(false);
+
+  const [changePinOpen, setChangePinOpen] = useState(false);
+  const [currentPinInput, setCurrentPinInput] = useState("");
+  const [newPinInput, setNewPinInput] = useState("");
+  const [confirmPinInput, setConfirmPinInput] = useState("");
+  const [changingPin, setChangingPin] = useState(false);
+  const [changePinError, setChangePinError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<"orders" | "shopping" | "catalog" | "profit">("orders");
 
@@ -148,42 +155,36 @@ export default function AdminDashboard() {
   const [newVarLabel, setNewVarLabel] = useState("");
   const [newVarPrice, setNewVarPrice] = useState("");
 
-  // Profit & Expenses state
   const [expenseEdits, setExpenseEdits] = useState<Record<number, ExpenseDraft>>({});
   const [savingExpenseId, setSavingExpenseId] = useState<number | null>(null);
   const [profitPeriod, setProfitPeriod] = useState<"7d" | "30d" | "all">("7d");
 
-  const adminPost = async (payload: Record<string, unknown>) => {
-    const res = await fetch("/api/admin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      if (res.status === 401) setUnlocked(false);
-      throw new Error(data.error || "Request failed");
-    }
-    return data;
-  };
-
   useEffect(() => {
-    fetch("/api/admin")
-      .then((r) => r.json())
-      .then((data) => {
-        setUnlocked(Boolean(data.authenticated));
-        setAuthChecking(false);
-      })
-      .catch(() => setAuthChecking(false));
+    const loadPin = async () => {
+      const { data } = await supabase
+        .from("admin_settings")
+        .select("pin_code")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (data?.pin_code) {
+        setActivePin(String(data.pin_code).trim());
+      }
+    };
+    loadPin();
   }, []);
 
   const loadAllData = async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
 
-    try {
-      const data = await adminPost({ action: "load_all" });
-      const fetchedOrders = (data.orders || []) as Order[];
+    const [ordersRes, productsRes] = await Promise.all([
+      supabase.from("orders").select("*").order("created_at", { ascending: false }),
+      supabase.from("products").select("*, product_variants(*)").order("name"),
+    ]);
+
+    if (!ordersRes.error && ordersRes.data) {
+      const fetchedOrders = ordersRes.data as Order[];
       setOrders(fetchedOrders);
 
       const expMap: Record<number, ExpenseDraft> = {};
@@ -203,8 +204,12 @@ export default function AdminDashboard() {
         };
       });
       setExpenseEdits(expMap);
+    } else if (ordersRes.error) {
+      setAdminNotice({ type: "error", text: ordersRes.error.message });
+    }
 
-      const prods = (data.products || []) as Product[];
+    if (!productsRes.error && productsRes.data) {
+      const prods = productsRes.data as Product[];
       setProducts(prods);
 
       const priceMap: Record<number, string> = {};
@@ -214,11 +219,6 @@ export default function AdminDashboard() {
         });
       });
       setVariantPriceEdits(priceMap);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to load admin data.",
-      });
     }
 
     setLoading(false);
@@ -233,21 +233,60 @@ export default function AdminDashboard() {
 
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoggingIn(true);
     setPinError(null);
-    try {
-      await adminPost({ action: "login", pin: pinInput.trim() });
+    if (pinInput.trim() === activePin) {
       setUnlocked(true);
       setPinInput("");
-    } catch (err) {
-      setPinError(err instanceof Error ? err.message : "Incorrect Admin PIN.");
+    } else {
+      setPinError("Incorrect Admin PIN.");
     }
-    setLoggingIn(false);
   };
 
-  const handleLogout = async () => {
-    await adminPost({ action: "logout" }).catch(() => {});
-    setUnlocked(false);
+  const handleChangePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangePinError(null);
+
+    const cleanCurrent = currentPinInput.trim();
+    const cleanNew = newPinInput.trim();
+    const cleanConfirm = confirmPinInput.trim();
+
+    if (cleanCurrent !== activePin) {
+      setChangePinError("Current Admin PIN is incorrect.");
+      return;
+    }
+    if (cleanNew.length < 4) {
+      setChangePinError("New PIN must be at least 4 characters.");
+      return;
+    }
+    if (cleanNew !== cleanConfirm) {
+      setChangePinError("New PIN and confirmation PIN do not match.");
+      return;
+    }
+
+    setChangingPin(true);
+    const { error } = await supabase
+      .from("admin_settings")
+      .upsert(
+        { id: 1, pin_code: cleanNew, updated_at: new Date().toISOString() },
+        { onConflict: "id" }
+      );
+    setChangingPin(false);
+
+    if (error) {
+      setChangePinError(error.message);
+      return;
+    }
+
+    setActivePin(cleanNew);
+    setChangePinOpen(false);
+    setCurrentPinInput("");
+    setNewPinInput("");
+    setConfirmPinInput("");
+    setAdminNotice({
+      type: "success",
+      text: "Admin PIN updated! Use your new PIN next time you unlock.",
+    });
+    setTimeout(() => setAdminNotice(null), 4000);
   };
 
   const metrics = useMemo(() => {
@@ -274,7 +313,6 @@ export default function AdminDashboard() {
     };
   }, [orders]);
 
-  // Profit & Expense Analytics
   const profitOrders = useMemo(() => {
     const now = Date.now();
     const cutoffMs =
@@ -356,41 +394,40 @@ export default function AdminDashboard() {
 
     setSavingExpenseId(order.id);
     setAdminNotice(null);
-    try {
-      await adminPost({
-        action: "update_order",
-        id: order.id,
-        updates: {
-          market_cost_ghc: marketVal,
-          milling_pack_ghc: millingVal,
-          rider_fee_ghc: riderVal,
-        },
-      });
 
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === order.id
-            ? {
-                ...o,
-                market_cost_ghc: marketVal,
-                milling_pack_ghc: millingVal,
-                rider_fee_ghc: riderVal,
-              }
-            : o
-        )
-      );
-      setAdminNotice({
-        type: "success",
-        text: `Saved market & rider expenses for ${order.order_code}.`,
-      });
-      setTimeout(() => setAdminNotice(null), 2500);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Could not save expenses.",
-      });
-    }
+    const { error } = await supabase
+      .from("orders")
+      .update({
+        market_cost_ghc: marketVal,
+        milling_pack_ghc: millingVal,
+        rider_fee_ghc: riderVal,
+      })
+      .eq("id", order.id);
+
     setSavingExpenseId(null);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === order.id
+          ? {
+              ...o,
+              market_cost_ghc: marketVal,
+              milling_pack_ghc: millingVal,
+              rider_fee_ghc: riderVal,
+            }
+          : o
+      )
+    );
+    setAdminNotice({
+      type: "success",
+      text: `Saved market & rider expenses for ${order.order_code}.`,
+    });
+    setTimeout(() => setAdminNotice(null), 2500);
   };
 
   const handleExportProfitCsv = () => {
@@ -644,20 +681,20 @@ export default function AdminDashboard() {
 
     setBulkDeleting(true);
     setAdminNotice(null);
-    try {
-      await adminPost({ action: "delete_orders", ids: selectedOrderIds });
-      const deletedCount = selectedOrderIds.length;
-      setOrders((prev) => prev.filter((o) => !selectedOrderIds.includes(o.id)));
-      setSelectedOrderIds([]);
-      setAdminNotice({ type: "success", text: `Deleted ${deletedCount} order(s).` });
-      setTimeout(() => setAdminNotice(null), 3500);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Bulk delete failed.",
-      });
-    }
+
+    const { error } = await supabase.from("orders").delete().in("id", selectedOrderIds);
     setBulkDeleting(false);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    const deletedCount = selectedOrderIds.length;
+    setOrders((prev) => prev.filter((o) => !selectedOrderIds.includes(o.id)));
+    setSelectedOrderIds([]);
+    setAdminNotice({ type: "success", text: `Deleted ${deletedCount} order(s).` });
+    setTimeout(() => setAdminNotice(null), 3500);
   };
 
   const handleClearCancelledOrders = async () => {
@@ -672,19 +709,18 @@ export default function AdminDashboard() {
 
     setBulkDeleting(true);
     const cancelledIds = cancelledOrders.map((o) => o.id);
-    try {
-      await adminPost({ action: "delete_orders", ids: cancelledIds });
-      setOrders((prev) => prev.filter((o) => o.status !== "Cancelled"));
-      setSelectedOrderIds((prev) => prev.filter((id) => !cancelledIds.includes(id)));
-      setAdminNotice({ type: "success", text: `Cleared ${cancelledOrders.length} Cancelled order(s).` });
-      setTimeout(() => setAdminNotice(null), 3500);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Could not clear cancelled orders.",
-      });
-    }
+    const { error } = await supabase.from("orders").delete().in("id", cancelledIds);
     setBulkDeleting(false);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setOrders((prev) => prev.filter((o) => o.status !== "Cancelled"));
+    setSelectedOrderIds((prev) => prev.filter((id) => !cancelledIds.includes(id)));
+    setAdminNotice({ type: "success", text: `Cleared ${cancelledOrders.length} Cancelled order(s).` });
+    setTimeout(() => setAdminNotice(null), 3500);
   };
 
   const marketShoppingList = useMemo(() => {
@@ -756,18 +792,15 @@ export default function AdminDashboard() {
       updates.payment_confirmed = true;
     }
 
-    try {
-      await adminPost({ action: "update_order", id: order.id, updates });
-      setOrders((prev) =>
-        prev.map((o) => (o.id === order.id ? { ...o, ...updates } : o))
-      );
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to update status.",
-      });
-    }
+    const { error } = await supabase.from("orders").update(updates).eq("id", order.id);
     setUpdatingOrderId(null);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...updates } : o)));
   };
 
   const togglePaymentConfirmed = async (order: Order) => {
@@ -779,26 +812,23 @@ export default function AdminDashboard() {
         ? "Shopping & Milling at Market"
         : order.status;
 
-    try {
-      await adminPost({
-        action: "update_order",
-        id: order.id,
-        updates: { payment_confirmed: nextPaid, status: nextStatus },
-      });
-      setOrders((prev) =>
-        prev.map((o) =>
-          o.id === order.id
-            ? { ...o, payment_confirmed: nextPaid, status: nextStatus }
-            : o
-        )
-      );
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to update payment.",
-      });
-    }
+    const { error } = await supabase
+      .from("orders")
+      .update({ payment_confirmed: nextPaid, status: nextStatus })
+      .eq("id", order.id);
+
     setUpdatingOrderId(null);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === order.id ? { ...o, payment_confirmed: nextPaid, status: nextStatus } : o
+      )
+    );
   };
 
   const deleteOrder = async (order: Order) => {
@@ -814,22 +844,18 @@ export default function AdminDashboard() {
 
     setDeletingOrderId(order.id);
     setAdminNotice(null);
-    try {
-      await adminPost({ action: "delete_orders", ids: [order.id] });
-      setOrders((prev) => prev.filter((o) => o.id !== order.id));
-      setSelectedOrderIds((prev) => prev.filter((id) => id !== order.id));
-      setAdminNotice({
-        type: "success",
-        text: `Order ${order.order_code} permanently deleted.`,
-      });
-      setTimeout(() => setAdminNotice(null), 3500);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Could not delete order.",
-      });
-    }
+    const { error } = await supabase.from("orders").delete().eq("id", order.id);
     setDeletingOrderId(null);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setOrders((prev) => prev.filter((o) => o.id !== order.id));
+    setSelectedOrderIds((prev) => prev.filter((id) => id !== order.id));
+    setAdminNotice({ type: "success", text: `Order ${order.order_code} permanently deleted.` });
+    setTimeout(() => setAdminNotice(null), 3500);
   };
 
   const formatGhanaWhatsAppUrl = (order: Order) => {
@@ -878,42 +904,50 @@ export default function AdminDashboard() {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    try {
-      await adminPost({
-        action: "create_product",
-        product: {
-          name: newProdName.trim(),
-          category: newProdCategory.trim() || "General",
-          varieties: varietiesArr.length > 0 ? varietiesArr : null,
-          prep_services: prepArr.length > 0 ? prepArr : null,
-          notes: newProdNotes.trim() || null,
-          in_stock: true,
-        },
-        variant: {
-          unit_label: newProdUnitLabel.trim(),
-          price_ghc: parsedPrice,
-        },
-      });
+    const { data: createdProd, error: prodErr } = await supabase
+      .from("products")
+      .insert({
+        name: newProdName.trim(),
+        category: newProdCategory.trim() || "General",
+        varieties: varietiesArr.length > 0 ? varietiesArr : null,
+        prep_services: prepArr.length > 0 ? prepArr : null,
+        notes: newProdNotes.trim() || null,
+        in_stock: true,
+      })
+      .select()
+      .single();
 
-      setAdminNotice({
-        type: "success",
-        text: `Added "${newProdName.trim()}" (${newProdUnitLabel.trim()} — GH₵ ${parsedPrice.toFixed(2)})!`,
-      });
-      setNewProdName("");
-      setNewProdVarieties("");
-      setNewProdPrepServices("");
-      setNewProdNotes("");
-      setNewProdUnitLabel("1 Cup");
-      setNewProdPrice("");
-      setShowAddProductForm(false);
-      await loadAllData(true);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to add product.",
-      });
+    if (prodErr || !createdProd) {
+      setCreatingProduct(false);
+      setAdminNotice({ type: "error", text: prodErr?.message || "Could not create product." });
+      return;
     }
+
+    const { error: varErr } = await supabase.from("product_variants").insert({
+      product_id: createdProd.id,
+      unit_label: newProdUnitLabel.trim(),
+      price_ghc: parsedPrice,
+    });
+
     setCreatingProduct(false);
+
+    if (varErr) {
+      setAdminNotice({ type: "error", text: varErr.message });
+      return;
+    }
+
+    setAdminNotice({
+      type: "success",
+      text: `Added "${newProdName.trim()}" (${newProdUnitLabel.trim()} — GH₵ ${parsedPrice.toFixed(2)})!`,
+    });
+    setNewProdName("");
+    setNewProdVarieties("");
+    setNewProdPrepServices("");
+    setNewProdNotes("");
+    setNewProdUnitLabel("1 Cup");
+    setNewProdPrice("");
+    setShowAddProductForm(false);
+    await loadAllData(true);
   };
 
   const handleAddVariantToProduct = async (productId: number) => {
@@ -922,82 +956,67 @@ export default function AdminDashboard() {
     if (Number.isNaN(parsedPrice) || parsedPrice <= 0) return;
 
     setSavingProductId(productId);
-    try {
-      await adminPost({
-        action: "add_variant",
-        product_id: productId,
-        unit_label: newVarLabel.trim(),
-        price_ghc: parsedPrice,
-      });
-      setAddingVariantProductId(null);
-      setNewVarLabel("");
-      setNewVarPrice("");
-      setAdminNotice({ type: "success", text: "New measurement size added!" });
-      setTimeout(() => setAdminNotice(null), 3000);
-      await loadAllData(true);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to add size.",
-      });
-    }
+    const { error } = await supabase.from("product_variants").insert({
+      product_id: productId,
+      unit_label: newVarLabel.trim(),
+      price_ghc: parsedPrice,
+    });
     setSavingProductId(null);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setAddingVariantProductId(null);
+    setNewVarLabel("");
+    setNewVarPrice("");
+    setAdminNotice({ type: "success", text: "New measurement size added!" });
+    setTimeout(() => setAdminNotice(null), 3000);
+    await loadAllData(true);
   };
 
   const handleDeleteVariant = async (variantId: number, unitLabel: string) => {
     if (!window.confirm(`Remove measurement option "${unitLabel}"?`)) return;
-    try {
-      await adminPost({ action: "delete_variant", id: variantId });
-      await loadAllData(true);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Could not delete size.",
-      });
+    const { error } = await supabase.from("product_variants").delete().eq("id", variantId);
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
     }
+    await loadAllData(true);
   };
 
   const toggleProductStock = async (product: Product) => {
     setSavingProductId(product.id);
     const nextStock = !product.in_stock;
-    try {
-      await adminPost({ action: "toggle_stock", id: product.id, in_stock: nextStock });
-      setProducts((prev) =>
-        prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
-      );
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to update stock.",
-      });
-    }
+    const { error } = await supabase
+      .from("products")
+      .update({ in_stock: nextStock })
+      .eq("id", product.id);
     setSavingProductId(null);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? { ...p, in_stock: nextStock } : p))
+    );
   };
 
   const saveVariantPrices = async (product: Product) => {
     setSavingProductId(product.id);
-    const updates: Array<{ id: number; price_ghc: number }> = [];
     for (const v of product.product_variants || []) {
       const parsed = parseFloat(variantPriceEdits[v.id]);
       if (!Number.isNaN(parsed) && parsed !== Number(v.price_ghc)) {
-        updates.push({ id: v.id, price_ghc: parsed });
+        await supabase.from("product_variants").update({ price_ghc: parsed }).eq("id", v.id);
       }
     }
-
-    try {
-      if (updates.length > 0) {
-        await adminPost({ action: "update_variants", updates });
-      }
-      await loadAllData(true);
-      setAdminNotice({ type: "success", text: `Saved prices for ${product.name}.` });
-      setTimeout(() => setAdminNotice(null), 2500);
-    } catch (err) {
-      setAdminNotice({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to save prices.",
-      });
-    }
+    await loadAllData(true);
     setSavingProductId(null);
+    setAdminNotice({ type: "success", text: `Saved prices for ${product.name}.` });
+    setTimeout(() => setAdminNotice(null), 2500);
   };
 
   const filteredCatalog = useMemo(() => {
@@ -1010,14 +1029,6 @@ export default function AdminDashboard() {
     );
   }, [products, catalogSearch]);
 
-  if (authChecking) {
-    return (
-      <div className="min-h-screen bg-emerald-950 flex items-center justify-center text-emerald-100 text-sm">
-        Verifying secure admin session...
-      </div>
-    );
-  }
-
   if (!unlocked) {
     return (
       <div className="min-h-screen bg-emerald-950 flex items-center justify-center p-4">
@@ -1028,7 +1039,7 @@ export default function AdminDashboard() {
             </div>
             <h1 className="font-extrabold text-lg text-emerald-950">CHOP2DOOR Admin</h1>
             <p className="text-xs text-stone-500">
-              Server-protected operations desk for Cape Coast market orders & pricing
+              Operations desk for Cape Coast market orders, stock, &amp; profit tracking
             </p>
           </div>
 
@@ -1046,17 +1057,11 @@ export default function AdminDashboard() {
             )}
             <button
               type="submit"
-              disabled={loggingIn}
-              className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm py-3 rounded-xl transition"
+              className="w-full bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold text-sm py-3 rounded-xl transition"
             >
-              {loggingIn ? "Verifying PIN..." : "Unlock Dashboard"}
+              Unlock Dashboard
             </button>
           </form>
-
-          <p className="text-[11px] text-center text-stone-400 flex items-center justify-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-            Protected by Server-Side Session &amp; RLS
-          </p>
         </div>
       </div>
     );
@@ -1088,7 +1093,19 @@ export default function AdminDashboard() {
 
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => {
+                setChangePinError(null);
+                setChangePinOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-amber-300" />
+              <span className="hidden sm:inline">Change PIN</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setUnlocked(false)}
               className="inline-flex items-center gap-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition"
             >
               <Unlock className="w-3.5 h-3.5" />
@@ -1912,9 +1929,7 @@ export default function AdminDashboard() {
             </div>
           </section>
         ) : (
-          /* TAB 4: LIVE PROFIT & EXPENSE TRACKER + ZONE BREAKDOWN */
           <section className="space-y-5">
-            {/* Period Filter & Export Header */}
             <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-extrabold text-base text-emerald-950">
@@ -1958,7 +1973,6 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {/* Financial KPI Summary Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
                 <span className="text-[11px] font-bold text-stone-500 uppercase">
@@ -2011,7 +2025,6 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {/* Per-Order Profit & Expense Entry Table */}
             <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs">
               <div className="px-4 py-3 bg-emerald-950 text-white flex items-center justify-between">
                 <span className="font-extrabold text-xs uppercase tracking-wider">
@@ -2163,7 +2176,6 @@ export default function AdminDashboard() {
               )}
             </div>
 
-            {/* Cape Coast Zone Profitability Breakdown */}
             {profitSummary.zones.length > 0 && (
               <div className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
                 <h3 className="font-extrabold text-sm text-emerald-950">
@@ -2211,6 +2223,82 @@ export default function AdminDashboard() {
           </section>
         )}
       </main>
+
+      {changePinOpen && (
+        <div
+          onClick={() => setChangePinOpen(false)}
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-3.5 bg-emerald-950 text-white flex items-center justify-between">
+              <span className="font-extrabold text-sm flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-amber-400" />
+                Change Admin PIN
+              </span>
+              <button
+                type="button"
+                onClick={() => setChangePinOpen(false)}
+                className="p-1 rounded-lg hover:bg-emerald-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleChangePin} className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Current PIN *</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  required
+                  value={currentPinInput}
+                  onChange={(e) => setCurrentPinInput(e.target.value)}
+                  className="w-full border border-stone-300 rounded-xl px-3 py-2.5 font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">New PIN (min 4 chars) *</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  required
+                  value={newPinInput}
+                  onChange={(e) => setNewPinInput(e.target.value)}
+                  className="w-full border border-stone-300 rounded-xl px-3 py-2.5 font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Confirm New PIN *</label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  required
+                  value={confirmPinInput}
+                  onChange={(e) => setConfirmPinInput(e.target.value)}
+                  className="w-full border border-stone-300 rounded-xl px-3 py-2.5 font-bold"
+                />
+              </div>
+
+              {changePinError && (
+                <p className="text-red-600 font-bold text-center">{changePinError}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={changingPin}
+                className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm py-3 rounded-xl transition"
+              >
+                {changingPin ? "Updating PIN..." : "Save New Admin PIN"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {previewImageUrl && (
         <div
