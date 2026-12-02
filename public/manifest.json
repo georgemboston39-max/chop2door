@@ -1,1 +1,18 @@
-
+{
+  "name": "CHOP2DOOR — Cape Coast Market Delivery",
+  "short_name": "CHOP2DOOR",
+  "description": "Fresh Ghanaian market foodstuffs & custom milling delivered to your doorstep in Cape Coast.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#064e3b",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
