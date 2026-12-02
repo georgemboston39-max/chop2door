@@ -18,6 +18,13 @@ import {
   Upload,
   ExternalLink,
   X,
+  Copy,
+  Check,
+  RotateCcw,
+  PackageSearch,
+  HelpCircle,
+  MessageCircle,
+  ChevronRight,
 } from "lucide-react";
 
 type Variant = {
@@ -48,6 +55,35 @@ type CartItem = {
   unitLabel: string;
   priceGhc: number;
   quantity: number;
+};
+
+type SavedCustomerProfile = {
+  customerName: string;
+  customerPhone: string;
+  deliveryZone: string;
+  landmark: string;
+  deliveryWindow: string;
+  lastOrderItems?: CartItem[];
+  lastOrderCode?: string;
+};
+
+type TrackedOrderResult = {
+  order_code: string;
+  customer_name: string;
+  delivery_zone: string;
+  delivery_window: string;
+  subtotal_ghc: number;
+  status: string;
+  payment_confirmed: boolean;
+  created_at?: string;
+  items_summary?: Array<{
+    productName: string;
+    variety?: string;
+    prepService?: string;
+    unitLabel: string;
+    priceGhc: number;
+    quantity: number;
+  }>;
 };
 
 const CAPE_COAST_ZONES = [
@@ -92,9 +128,31 @@ const MEASUREMENT_GUIDE = [
   },
 ];
 
+const FAQ_ITEMS = [
+  {
+    q: "How fresh are the foodstuffs and milled powders?",
+    a: "All grains, beans, dried fish, and tubers are sourced the very same day from Kotokuraba and Abura markets in Cape Coast. Custom corn, millet, and wheat milling is done fresh right before evening dispatch.",
+  },
+  {
+    q: "What are your order cut-off and delivery hours?",
+    a: "We operate Monday to Saturday, 7:00 AM – 8:00 PM. Orders placed and confirmed via MoMo before 3:30 PM qualify for same-day afternoon/evening delivery (4:00 PM – 8:00 PM).",
+  },
+  {
+    q: "How do I confirm my MoMo payment?",
+    a: "Send your total to 053 046 2111 (Uzain enterprise/Fazerat Khadijah Abubakar), enter your Transaction ID or upload a screenshot at checkout, and click 'Send Order & Receipt on WhatsApp' to notify our desk immediately.",
+  },
+  {
+    q: "What if an item is unavailable or I am unhappy with quality?",
+    a: "If any item runs out at the market, we message you on WhatsApp before shopping to offer a replacement or an instant full MoMo refund for that item.",
+  },
+];
+
+const STORAGE_KEY = "chop2door_customer_profile_v1";
 const MOMO_NUMBER = "053 046 2111";
+const MOMO_RAW_NUMBER = "0530462111";
 const MOMO_NAME = "Uzain enterprise/Fazerat Khadijah Abubakar";
 const WHATSAPP_NUMBER = "233506680765";
+const SUPPORT_PHONE_DISPLAY = "050 668 0765";
 
 export default function StorefrontPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -118,6 +176,19 @@ export default function StorefrontPage() {
   const [deliveryWindow, setDeliveryWindow] = useState("4:00 PM - 6:00 PM");
   const [momoTxnId, setMomoTxnId] = useState("");
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
+  const [copiedMomo, setCopiedMomo] = useState(false);
+
+  // Saved customer profile & Order Again
+  const [savedProfile, setSavedProfile] = useState<SavedCustomerProfile | null>(null);
+  const [reorderNotice, setReorderNotice] = useState<string | null>(null);
+
+  // Live Order Tracker modal state
+  const [trackOpen, setTrackOpen] = useState(false);
+  const [trackCode, setTrackCode] = useState("");
+  const [trackPhone, setTrackPhone] = useState("");
+  const [trackLoading, setTrackLoading] = useState(false);
+  const [trackError, setTrackError] = useState<string | null>(null);
+  const [trackedOrder, setTrackedOrder] = useState<TrackedOrderResult | null>(null);
 
   // GPS Coordinates
   const [latitude, setLatitude] = useState<number | null>(null);
@@ -133,6 +204,30 @@ export default function StorefrontPage() {
     total: number;
     whatsappUrl: string;
   } | null>(null);
+
+  // Load saved customer profile from localStorage on mount
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed: SavedCustomerProfile = JSON.parse(raw);
+        setSavedProfile(parsed);
+        if (parsed.customerName) setCustomerName(parsed.customerName);
+        if (parsed.customerPhone) {
+          setCustomerPhone(parsed.customerPhone);
+          setTrackPhone(parsed.customerPhone);
+        }
+        if (parsed.deliveryZone && CAPE_COAST_ZONES.includes(parsed.deliveryZone)) {
+          setDeliveryZone(parsed.deliveryZone);
+        }
+        if (parsed.landmark) setLandmark(parsed.landmark);
+        if (parsed.deliveryWindow) setDeliveryWindow(parsed.deliveryWindow);
+        if (parsed.lastOrderCode) setTrackCode(parsed.lastOrderCode);
+      }
+    } catch {
+      // Ignore storage read issues
+    }
+  }, []);
 
   useEffect(() => {
     const loadProducts = async () => {
@@ -233,6 +328,44 @@ export default function StorefrontPage() {
     });
   };
 
+  const handleOrderAgain = () => {
+    if (!savedProfile?.lastOrderItems || savedProfile.lastOrderItems.length === 0) return;
+
+    // Refresh prices against current catalog if available
+    const refreshedItems: CartItem[] = savedProfile.lastOrderItems.map((savedItem) => {
+      const liveProd = products.find((p) => p.id === savedItem.productId);
+      const liveVar = liveProd?.product_variants?.find((v) => v.id === savedItem.variantId);
+      return {
+        ...savedItem,
+        priceGhc: liveVar ? Number(liveVar.price_ghc) : savedItem.priceGhc,
+      };
+    });
+
+    setCart(refreshedItems);
+    setCompletedOrder(null);
+    setCartOpen(true);
+    setReorderNotice("Previous basket loaded! Review items and submit.");
+    setTimeout(() => setReorderNotice(null), 4000);
+  };
+
+  const handleCopyMomo = async () => {
+    try {
+      await navigator.clipboard.writeText(MOMO_RAW_NUMBER);
+      setCopiedMomo(true);
+      setTimeout(() => setCopiedMomo(false), 2500);
+    } catch {
+      // Fallback for older browsers
+      const el = document.createElement("textarea");
+      el.value = MOMO_RAW_NUMBER;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand("copy");
+      document.body.removeChild(el);
+      setCopiedMomo(true);
+      setTimeout(() => setCopiedMomo(false), 2500);
+    }
+  };
+
   const updateCartQuantity = (key: string, delta: number) => {
     setCart((prev) =>
       prev
@@ -276,6 +409,47 @@ export default function StorefrontPage() {
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
+  };
+
+  const handleTrackOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = trackCode.trim().toUpperCase();
+    const cleanPhone = trackPhone.replace(/\s+/g, "").trim();
+
+    if (!cleanCode || !cleanPhone) {
+      setTrackError("Please enter both your Order Code (e.g. C2D-1234) and Phone Number.");
+      return;
+    }
+
+    setTrackLoading(true);
+    setTrackError(null);
+    setTrackedOrder(null);
+
+    const { data, error } = await supabase
+      .from("orders")
+      .select(
+        "order_code, customer_name, customer_phone, delivery_zone, delivery_window, subtotal_ghc, status, payment_confirmed, created_at, items_summary"
+      )
+      .ilike("order_code", cleanCode)
+      .limit(5);
+
+    setTrackLoading(false);
+
+    if (error) {
+      setTrackError("Unable to check order status right now. Please try again or message us on WhatsApp.");
+      return;
+    }
+
+    const matched = (data || []).find(
+      (row) => row.customer_phone && row.customer_phone.replace(/\s+/g, "").endsWith(cleanPhone.slice(-9))
+    );
+
+    if (!matched) {
+      setTrackError("No matching order found. Check your Order Code and Phone Number and try again.");
+      return;
+    }
+
+    setTrackedOrder(matched as TrackedOrderResult);
   };
 
   const handleCheckout = async (e: React.FormEvent) => {
@@ -348,6 +522,25 @@ export default function StorefrontPage() {
       return;
     }
 
+    // Persist customer details & last basket in localStorage for one-tap Order Again
+    const updatedProfile: SavedCustomerProfile = {
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      deliveryZone,
+      landmark: landmark.trim(),
+      deliveryWindow,
+      lastOrderItems: cart,
+      lastOrderCode: orderCode,
+    };
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedProfile));
+      setSavedProfile(updatedProfile);
+      setTrackCode(orderCode);
+      setTrackPhone(customerPhone.trim());
+    } catch {
+      // Ignore storage write errors
+    }
+
     const lines = cart
       .map(
         (item) =>
@@ -379,24 +572,47 @@ export default function StorefrontPage() {
     setScreenshotFile(null);
   };
 
+  const getStatusStepIndex = (status: string) => {
+    const s = status.toLowerCase();
+    if (s.includes("delivered") || s.includes("complete")) return 3;
+    if (s.includes("out for delivery") || s.includes("dispatch") || s.includes("rider")) return 2;
+    if (s.includes("shopping") || s.includes("milling") || s.includes("confirmed") || s.includes("verified")) return 1;
+    return 0;
+  };
+
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
+    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col pb-20 sm:pb-0">
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 bg-emerald-900 text-white shadow-md">
-        <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
-          <div>
+        <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="bg-amber-400 text-emerald-950 font-black text-xs px-2 py-0.5 rounded">
+              <span className="bg-amber-400 text-emerald-950 font-black text-[10px] sm:text-xs px-2 py-0.5 rounded shrink-0">
                 CAPE COAST
               </span>
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight">CHOP2DOOR</h1>
+              <h1 className="text-base sm:text-xl font-extrabold tracking-tight truncate">
+                CHOP2DOOR
+              </h1>
             </div>
-            <p className="text-[11px] sm:text-xs text-emerald-200">
+            <p className="text-[11px] sm:text-xs text-emerald-200 truncate">
               Fresh market foodstuffs & custom milling delivered after work
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setTrackedOrder(null);
+                setTrackError(null);
+                setTrackOpen(true);
+              }}
+              className="flex items-center gap-1.5 bg-emerald-800 hover:bg-emerald-700 border border-emerald-600/80 text-emerald-50 font-bold text-xs px-3 py-2.5 rounded-xl transition"
+            >
+              <PackageSearch className="w-4 h-4 text-amber-300" />
+              <span className="hidden xs:inline sm:inline">Track Order</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setCartOpen(true)}
@@ -405,7 +621,7 @@ export default function StorefrontPage() {
               <ShoppingBag className="w-4 h-4" />
               <span>Basket ({cartCount})</span>
               {subtotalGhc > 0 && (
-                <span className="hidden sm:inline bg-emerald-950 text-amber-300 text-xs px-2 py-0.5 rounded-md">
+                <span className="hidden md:inline bg-emerald-950 text-amber-300 text-xs px-2 py-0.5 rounded-md">
                   GH₵ {subtotalGhc.toFixed(2)}
                 </span>
               )}
@@ -414,12 +630,35 @@ export default function StorefrontPage() {
         </div>
       </header>
 
+      {/* Returning Customer "Order Again" Banner */}
+      {savedProfile && savedProfile.lastOrderItems && savedProfile.lastOrderItems.length > 0 && (
+        <div className="bg-amber-100 border-b border-amber-300 px-4 py-2.5">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-amber-950">
+              <RotateCcw className="w-4 h-4 text-emerald-800 shrink-0" />
+              <span>
+                Welcome back, <strong>{savedProfile.customerName}</strong>! Reorder your last{" "}
+                {savedProfile.lastOrderItems.length} item(s) to{" "}
+                <strong>{savedProfile.deliveryZone}</strong> in one tap.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleOrderAgain}
+              className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-extrabold px-3 py-1.5 rounded-lg text-xs transition shrink-0"
+            >
+              Order Again ({savedProfile.lastOrderItems.reduce((s, i) => s + i.quantity, 0)} items)
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Hero Banner */}
       <section className="bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-950 text-white px-4 py-8 sm:py-10">
         <div className="max-w-6xl mx-auto grid md:grid-cols-3 gap-6 items-center">
           <div className="md:col-span-2 space-y-3">
             <span className="inline-block bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold px-3 py-1 rounded-full">
-              Built for Busy Workers in Cape Coast
+              Built for Busy Workers in Cape Coast • Same-Day Cut-Off: 3:30 PM
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight">
               Close from work late? Your market shopping & milling arrives at your doorstep.
@@ -459,7 +698,7 @@ export default function StorefrontPage() {
         </div>
       </section>
 
-      <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+      <main className="max-w-6xl mx-auto w-full px-4 py-6 space-y-6 flex-1">
         {/* Visual Measurement Guide */}
         <section className="bg-gradient-to-br from-amber-50/90 via-amber-50 to-emerald-50/40 border border-amber-200/90 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-200/70 pb-3">
@@ -710,7 +949,243 @@ export default function StorefrontPage() {
             })}
           </section>
         )}
+
+        {/* FAQ & Freshness Guarantee Section */}
+        <section id="faq" className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 text-emerald-950 border-b border-stone-100 pb-3">
+            <HelpCircle className="w-5 h-5 text-emerald-700" />
+            <h3 className="font-extrabold text-base">Frequently Asked Questions & Freshness Guarantee</h3>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            {FAQ_ITEMS.map((faq) => (
+              <div
+                key={faq.q}
+                className="bg-stone-50 border border-stone-200/80 rounded-xl p-4 space-y-1.5"
+              >
+                <p className="font-extrabold text-xs sm:text-sm text-emerald-950">{faq.q}</p>
+                <p className="text-xs text-stone-600 leading-relaxed">{faq.a}</p>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
+
+      {/* Custom Footer */}
+      <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-800 mt-8">
+        <div className="max-w-6xl mx-auto px-4 py-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-6 text-xs">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="bg-amber-400 text-emerald-950 font-black text-[10px] px-2 py-0.5 rounded">
+                CAPE COAST
+              </span>
+              <span className="font-extrabold text-base text-white">CHOP2DOOR</span>
+            </div>
+            <p className="text-emerald-200/90 leading-relaxed">
+              Fresh Kotokuraba & Abura market foodstuffs, cleaned grains, and custom milling
+              delivered accurately to homes and hostels across Cape Coast.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="font-extrabold text-amber-400 uppercase tracking-wider">
+              Operating Hours & Delivery
+            </p>
+            <p>
+              <strong>Market & Milling Hours:</strong> Mon – Sat, 7:00 AM – 8:00 PM
+            </p>
+            <p>
+              <strong>Same-Day Cut-Off:</strong> Order & confirm MoMo before 3:30 PM
+            </p>
+            <p>
+              <strong>Delivery Slots:</strong> 12:00 PM – 2:00 PM &amp; 4:00 PM – 8:00 PM
+            </p>
+          </div>
+
+          <div className="space-y-2.5">
+            <p className="font-extrabold text-amber-400 uppercase tracking-wider">
+              Customer Desk & WhatsApp Support
+            </p>
+            <p className="text-emerald-200/90">
+              Need help with custom milling, bulk orders, or delivery timing? Chat directly with our
+              Cape Coast team:
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <a
+                href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                  "Hello CHOP2DOOR! I have a question about market foodstuffs / delivery."
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold px-3.5 py-2 rounded-xl transition"
+              >
+                <MessageCircle className="w-4 h-4" />
+                WhatsApp Support ({SUPPORT_PHONE_DISPLAY})
+              </a>
+              <button
+                type="button"
+                onClick={() => setTrackOpen(true)}
+                className="inline-flex items-center gap-1.5 bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl transition"
+              >
+                <PackageSearch className="w-4 h-4 text-amber-300" />
+                Track Order
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-emerald-900/90 px-4 py-3.5 text-center text-[11px] text-emerald-300/80">
+          © {new Date().getFullYear()} CHOP2DOOR Cape Coast • MoMo Merchant: {MOMO_NAME} ({MOMO_NUMBER})
+        </div>
+      </footer>
+
+      {/* Mobile Sticky Bottom Basket Bar */}
+      {cartCount > 0 && !cartOpen && (
+        <div className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-emerald-950/95 backdrop-blur border-t border-emerald-700 px-4 py-3 shadow-lg">
+          <button
+            type="button"
+            onClick={() => setCartOpen(true)}
+            className="w-full bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm py-2.5 px-4 rounded-xl flex items-center justify-between shadow"
+          >
+            <span className="flex items-center gap-2">
+              <ShoppingBag className="w-4 h-4" />
+              <span>
+                {cartCount} {cartCount === 1 ? "item" : "items"} • GH₵ {subtotalGhc.toFixed(2)}
+              </span>
+            </span>
+            <span className="flex items-center gap-1 text-xs uppercase tracking-wide">
+              View Basket <ChevronRight className="w-4 h-4" />
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Live Order Status Tracker Modal */}
+      {trackOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden">
+            <div className="bg-emerald-900 text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <PackageSearch className="w-5 h-5 text-amber-300" />
+                <h2 className="font-extrabold text-base">Track Your CHOP2DOOR Order</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrackOpen(false)}
+                className="p-1 rounded-lg text-emerald-200 hover:bg-emerald-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <form onSubmit={handleTrackOrder} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Order Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. C2D-4812"
+                    value={trackCode}
+                    onChange={(e) => setTrackCode(e.target.value)}
+                    className="w-full text-xs uppercase border border-stone-300 rounded-xl px-3 py-2.5"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Phone Number Used on Order *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="e.g. 024 123 4567"
+                    value={trackPhone}
+                    onChange={(e) => setTrackPhone(e.target.value)}
+                    className="w-full text-xs border border-stone-300 rounded-xl px-3 py-2.5"
+                  />
+                </div>
+
+                {trackError && (
+                  <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-xl">
+                    {trackError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={trackLoading}
+                  className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-xs py-3 rounded-xl transition"
+                >
+                  {trackLoading ? "Checking Status..." : "Check Live Order Status"}
+                </button>
+              </form>
+
+              {trackedOrder && (
+                <div className="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3 text-xs">
+                  <div className="flex items-center justify-between border-b border-stone-200 pb-2">
+                    <div>
+                      <span className="font-extrabold text-sm text-emerald-950">
+                        {trackedOrder.order_code}
+                      </span>
+                      <p className="text-[11px] text-stone-500">
+                        {trackedOrder.customer_name} • {trackedOrder.delivery_zone}
+                      </p>
+                    </div>
+                    <span className="bg-amber-100 text-amber-900 font-extrabold px-2.5 py-1 rounded-full text-[11px]">
+                      GH₵ {Number(trackedOrder.subtotal_ghc).toFixed(2)}
+                    </span>
+                  </div>
+
+                  {/* Visual Progress Steps */}
+                  <div className="space-y-2 pt-1">
+                    {[
+                      "Awaiting MoMo Verification",
+                      "Shopping & Milling at Market",
+                      "Out for Delivery",
+                      "Delivered",
+                    ].map((stepLabel, idx) => {
+                      const activeStep = getStatusStepIndex(trackedOrder.status);
+                      const isDone = idx <= activeStep;
+                      return (
+                        <div key={stepLabel} className="flex items-center gap-2.5">
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                              isDone
+                                ? "bg-emerald-700 text-white"
+                                : "bg-stone-200 text-stone-500"
+                            }`}
+                          >
+                            {isDone ? "✓" : idx + 1}
+                          </span>
+                          <span
+                            className={
+                              idx === activeStep
+                                ? "font-extrabold text-emerald-900"
+                                : isDone
+                                ? "font-semibold text-stone-700"
+                                : "text-stone-400"
+                            }
+                          >
+                            {stepLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[11px] text-stone-600 pt-1">
+                    <strong>Current Status:</strong> {trackedOrder.status} (Window:{" "}
+                    {trackedOrder.delivery_window})
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Checkout Drawer / Modal */}
       {cartOpen && (
@@ -734,6 +1209,12 @@ export default function StorefrontPage() {
                 </button>
               </div>
 
+              {reorderNotice && (
+                <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold p-3 rounded-xl">
+                  {reorderNotice}
+                </div>
+              )}
+
               {completedOrder ? (
                 <div className="bg-emerald-50 border border-emerald-300 rounded-2xl p-5 space-y-4 text-center">
                   <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />
@@ -743,6 +1224,10 @@ export default function StorefrontPage() {
                     </h3>
                     <p className="text-xs text-stone-600">
                       Total Amount: <strong>GH₵ {completedOrder.total.toFixed(2)}</strong>
+                    </p>
+                    <p className="text-[11px] text-emerald-800 font-semibold">
+                      Save your code <strong>{completedOrder.orderCode}</strong> to track live
+                      progress anytime.
                     </p>
                   </div>
                   <p className="text-xs text-stone-700 leading-relaxed">
@@ -760,8 +1245,20 @@ export default function StorefrontPage() {
                   </a>
                 </div>
               ) : cart.length === 0 ? (
-                <div className="py-16 text-center text-sm text-stone-500">
-                  Your market basket is empty. Add foodstuffs from the catalog to place an order.
+                <div className="py-16 text-center space-y-4">
+                  <p className="text-sm text-stone-500">
+                    Your market basket is empty. Add foodstuffs from the catalog to place an order.
+                  </p>
+                  {savedProfile?.lastOrderItems && savedProfile.lastOrderItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleOrderAgain}
+                      className="inline-flex items-center gap-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      Load Last Order ({savedProfile.lastOrderItems.length} items)
+                    </button>
+                  )}
                 </div>
               ) : (
                 <>
@@ -821,9 +1318,16 @@ export default function StorefrontPage() {
 
                   {/* Checkout Form */}
                   <form onSubmit={handleCheckout} className="space-y-3.5">
-                    <h3 className="font-extrabold text-sm text-stone-900 border-b border-stone-200 pb-1.5">
-                      Delivery & MoMo Payment Details
-                    </h3>
+                    <div className="flex items-center justify-between border-b border-stone-200 pb-1.5">
+                      <h3 className="font-extrabold text-sm text-stone-900">
+                        Delivery & MoMo Payment Details
+                      </h3>
+                      {savedProfile && (
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                          Saved details auto-filled
+                        </span>
+                      )}
+                    </div>
 
                     {submitError && (
                       <div className="bg-red-50 border border-red-300 text-red-700 text-xs p-3 rounded-xl">
@@ -936,17 +1440,45 @@ export default function StorefrontPage() {
                       {gpsError && <p className="text-[11px] text-red-600">{gpsError}</p>}
                     </div>
 
-                    {/* MoMo Payment Instructions */}
+                    {/* MoMo Payment Instructions with One-Tap Copy */}
                     <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 space-y-2.5 text-xs">
                       <div className="flex items-center gap-1.5 font-extrabold text-amber-950">
                         <ShieldCheck className="w-4 h-4 text-amber-700" />
                         <span>Mobile Money (MoMo) Payment</span>
                       </div>
-                      <p className="text-stone-700">
-                        Send <strong>GH₵ {subtotalGhc.toFixed(2)}</strong> to{" "}
-                        <strong>{MOMO_NUMBER}</strong> ({MOMO_NAME}), then enter your Transaction ID
-                        or upload a screenshot below:
-                      </p>
+
+                      <div className="bg-white border border-amber-200 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[10px] uppercase font-bold text-stone-500 block">
+                            Send GH₵ {subtotalGhc.toFixed(2)} to:
+                          </span>
+                          <span className="font-extrabold text-sm text-emerald-950">
+                            {MOMO_NUMBER}
+                          </span>
+                          <span className="text-[11px] text-stone-600 block">{MOMO_NAME}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyMomo}
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg font-extrabold text-xs transition shrink-0 ${
+                            copiedMomo
+                              ? "bg-emerald-700 text-white"
+                              : "bg-amber-500 hover:bg-amber-400 text-stone-950"
+                          }`}
+                        >
+                          {copiedMomo ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              Copied!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              Copy Number
+                            </>
+                          )}
+                        </button>
+                      </div>
 
                       <div>
                         <label className="block text-[11px] font-bold text-stone-700 mb-1">
