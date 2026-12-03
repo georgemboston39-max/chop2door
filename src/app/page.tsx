@@ -30,6 +30,7 @@ import {
   Printer,
   FileText,
   Sparkles,
+  Truck,
 } from "lucide-react";
 
 type Variant = {
@@ -96,20 +97,22 @@ type TrackedOrderResult = {
   }>;
 };
 
-const CAPE_COAST_ZONES = [
-  "UCC (Old & New Site)",
-  "Science / Amamoma",
-  "Abura",
-  "Kakumdo",
-  "Esuekyir",
-  "Ankaful",
-  "Effutu",
-  "C/Poly Areas",
-  "Kotokuraba / Town",
-  "Moree",
-  "Pedu / Aboom",
-  "Ola / Greenhill",
-];
+const ZONE_DELIVERY_FEES: Record<string, number> = {
+  "Kotokuraba / Town": 10,
+  "Abura": 10,
+  "Pedu / Aboom": 10,
+  "UCC (Old & New Site)": 15,
+  "Science / Amamoma": 15,
+  "Ola / Greenhill": 15,
+  "Kakumdo": 15,
+  "C/Poly Areas": 15,
+  "Esuekyir": 20,
+  "Effutu": 20,
+  "Ankaful": 20,
+  "Moree": 20,
+};
+
+const CAPE_COAST_ZONES = Object.keys(ZONE_DELIVERY_FEES);
 
 const MEASUREMENT_GUIDE = [
   {
@@ -182,7 +185,7 @@ export default function StorefrontPage() {
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [deliveryZone, setDeliveryZone] = useState(CAPE_COAST_ZONES[0]);
+  const [deliveryZone, setDeliveryZone] = useState("UCC (Old & New Site)");
   const [landmark, setLandmark] = useState("");
   const [deliveryNote, setDeliveryNote] = useState("");
   const [substitutionPref, setSubstitutionPref] = useState("Call / WhatsApp me first");
@@ -503,9 +506,19 @@ export default function StorefrontPage() {
     [cart]
   );
 
-  const subtotalGhc = useMemo(
+  const foodSubtotalGhc = useMemo(
     () => cart.reduce((sum, item) => sum + item.priceGhc * item.quantity, 0),
     [cart]
+  );
+
+  const deliveryFeeGhc = useMemo(
+    () => (cart.length > 0 ? ZONE_DELIVERY_FEES[deliveryZone] ?? 15 : 0),
+    [cart.length, deliveryZone]
+  );
+
+  const grandTotalGhc = useMemo(
+    () => foodSubtotalGhc + deliveryFeeGhc,
+    [foodSubtotalGhc, deliveryFeeGhc]
   );
 
   const captureGpsLocation = () => {
@@ -697,24 +710,33 @@ export default function StorefrontPage() {
       .filter(Boolean)
       .join(" | ");
 
-    const itemsSummary = cart.map((item) => ({
-      productName: item.productName,
-      variety: item.variety || undefined,
-      prepService: item.prepService || undefined,
-      unitLabel: item.unitLabel,
-      priceGhc: item.priceGhc,
-      quantity: item.quantity,
-    }));
+    const itemsSummary = [
+      ...cart.map((item) => ({
+        productName: item.productName,
+        variety: item.variety || undefined,
+        prepService: item.prepService || undefined,
+        unitLabel: item.unitLabel,
+        priceGhc: item.priceGhc,
+        quantity: item.quantity,
+      })),
+      {
+        productName: "Rider Delivery Fee",
+        unitLabel: deliveryZone,
+        priceGhc: deliveryFeeGhc,
+        quantity: 1,
+      },
+    ];
 
     const { error } = await supabase.from("orders").insert({
       order_code: orderCode,
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
-      delivery_zone: deliveryZone,
+      delivery_zone: `${deliveryZone} (GH₵ ${deliveryFeeGhc.toFixed(0)} Delivery)`,
       landmark: combinedLandmarkAndNotes || null,
       delivery_window: deliveryWindow,
       items_summary: itemsSummary,
-      subtotal_ghc: subtotalGhc,
+      subtotal_ghc: grandTotalGhc,
+      rider_fee_ghc: deliveryFeeGhc,
       status: "Awaiting MoMo Verification",
       momo_transaction_id: momoTxnId.trim() || null,
       payment_screenshot_url: uploadedScreenshotUrl,
@@ -769,14 +791,15 @@ export default function StorefrontPage() {
         `*If Out of Stock:* ${substitutionPref}\n` +
         `*Delivery Window:* ${deliveryWindow}\n` +
         `*GPS Pin:* ${googleMapsUrl}\n\n` +
-        `*Items:*\n${lines}\n\n` +
-        `*Total:* GH₵ ${subtotalGhc.toFixed(2)}\n` +
+        `*Items:*\n${lines}\n` +
+        `• Rider Delivery (${deliveryZone}) = GH₵ ${deliveryFeeGhc.toFixed(2)}\n\n` +
+        `*Grand Total:* GH₵ ${grandTotalGhc.toFixed(2)}\n` +
         `*MoMo Txn ID:* ${momoTxnId.trim() || "Sending screenshot here"}`
     );
 
     setCompletedOrder({
       orderCode,
-      total: subtotalGhc,
+      total: grandTotalGhc,
       whatsappUrl: `https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappMessage}`,
     });
     setCart([]);
@@ -842,9 +865,9 @@ export default function StorefrontPage() {
             >
               <ShoppingBag className="w-4 h-4" />
               <span>Basket ({cartCount})</span>
-              {subtotalGhc > 0 && (
+              {foodSubtotalGhc > 0 && (
                 <span className="hidden md:inline bg-emerald-950 text-amber-300 text-xs px-2 py-0.5 rounded-md">
-                  GH₵ {subtotalGhc.toFixed(2)}
+                  GH₵ {grandTotalGhc.toFixed(2)}
                 </span>
               )}
             </button>
@@ -896,7 +919,7 @@ export default function StorefrontPage() {
               </span>
               <span className="flex items-center gap-1.5">
                 <MapPin className="w-4 h-4 text-amber-400" />
-                UCC, Abura, Kakumdo, Effutu, Kotokuraba & More
+                Delivery from GH₵ 10 • UCC, Abura, Kakumdo, Effutu &amp; More
               </span>
             </div>
           </div>
@@ -910,7 +933,8 @@ export default function StorefrontPage() {
               Cup, Olunka, or Rubber size.
             </p>
             <p className="text-emerald-100">
-              <strong>2. Drop Your GPS Pin:</strong> Share your location and evening delivery time.
+              <strong>2. Drop Your GPS Pin:</strong> Choose your Cape Coast zone and evening delivery
+              window.
             </p>
             <p className="text-emerald-100">
               <strong>3. Pay via MoMo:</strong> Send payment & confirm on WhatsApp for same-day
@@ -1080,7 +1104,7 @@ export default function StorefrontPage() {
           )}
         </section>
 
-        {/* Text-Based Product Cards Grid */}
+        {/* Product Cards Grid */}
         {loading ? (
           <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center text-sm text-stone-500">
             Loading fresh market items and today&apos;s prices...
@@ -1356,7 +1380,7 @@ export default function StorefrontPage() {
             <span className="flex items-center gap-2">
               <ShoppingBag className="w-4 h-4" />
               <span>
-                {cartCount} {cartCount === 1 ? "item" : "items"} • GH₵ {subtotalGhc.toFixed(2)}
+                {cartCount} {cartCount === 1 ? "item" : "items"} • GH₵ {grandTotalGhc.toFixed(2)}
               </span>
             </span>
             <span className="flex items-center gap-1 text-xs uppercase tracking-wide">
@@ -1761,11 +1785,25 @@ export default function StorefrontPage() {
                     ))}
                   </div>
 
-                  <div className="bg-emerald-950 text-white rounded-xl p-3.5 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-emerald-200">Foodstuff Subtotal</span>
-                    <span className="text-lg font-extrabold text-amber-400">
-                      GH₵ {subtotalGhc.toFixed(2)}
-                    </span>
+                  {/* Foodstuff Subtotal + Zone Delivery Fee Breakdown */}
+                  <div className="bg-emerald-950 text-white rounded-xl p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between text-emerald-200">
+                      <span>Foodstuff Subtotal</span>
+                      <span className="font-bold">GH₵ {foodSubtotalGhc.toFixed(2)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-emerald-200">
+                      <span className="flex items-center gap-1.5">
+                        <Truck className="w-3.5 h-3.5 text-amber-400" />
+                        Rider Delivery ({deliveryZone})
+                      </span>
+                      <span className="font-bold">GH₵ {deliveryFeeGhc.toFixed(2)}</span>
+                    </div>
+                    <div className="border-t border-emerald-800 pt-2 flex items-center justify-between">
+                      <span className="font-extrabold text-sm text-white">Grand Total</span>
+                      <span className="text-lg font-extrabold text-amber-400">
+                        GH₵ {grandTotalGhc.toFixed(2)}
+                      </span>
+                    </div>
                   </div>
 
                   <form onSubmit={handleCheckout} className="space-y-3.5">
@@ -1828,7 +1866,7 @@ export default function StorefrontPage() {
                         >
                           {CAPE_COAST_ZONES.map((zone) => (
                             <option key={zone} value={zone}>
-                              {zone}
+                              {zone} (GH₵ {ZONE_DELIVERY_FEES[zone]})
                             </option>
                           ))}
                         </select>
@@ -1945,7 +1983,7 @@ export default function StorefrontPage() {
                       <div className="bg-white border border-amber-200 rounded-lg p-2.5 flex items-center justify-between gap-2">
                         <div>
                           <span className="text-[10px] uppercase font-bold text-stone-500 block">
-                            Send GH₵ {subtotalGhc.toFixed(2)} to:
+                            Send GH₵ {grandTotalGhc.toFixed(2)} to:
                           </span>
                           <span className="font-extrabold text-sm text-emerald-950">
                             {MOMO_NUMBER}
