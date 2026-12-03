@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import CustomerReviews from "@/components/CustomerReviews";
 import {
   ShoppingBag,
   Search,
@@ -1212,6 +1213,9 @@ export default function StorefrontPage() {
           </div>
         </section>
       </main>
+
+      {/* Customer Ratings & Reviews */}
+      <CustomerReviews />
 
       {/* Custom Footer */}
       <footer className="bg-emerald-950 text-emerald-100 border-t border-emerald-800 mt-8">
