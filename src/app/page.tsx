@@ -44,6 +44,7 @@ type Product = {
   id: number;
   name: string;
   category?: string | null;
+  image_url?: string | null;
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes: string | null;
@@ -816,7 +817,7 @@ export default function StorefrontPage() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col pb-20 sm:pb-0">
+    <div className="min-h-screen chop2door-market-bg text-stone-900 flex flex-col pb-20 sm:pb-0">
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 bg-emerald-900 text-white shadow-md">
         <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
@@ -987,14 +988,27 @@ export default function StorefrontPage() {
                     key={box.id}
                     className="bg-emerald-950/80 border border-emerald-700/80 rounded-xl p-4 flex flex-col justify-between space-y-3"
                   >
-                    <div className="space-y-1">
-                      <span className="inline-block bg-amber-400/20 text-amber-300 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded">
-                        Combo Box
-                      </span>
-                      <h4 className="font-extrabold text-sm text-white">{box.name}</h4>
-                      {box.notes && (
-                        <p className="text-[11px] text-emerald-200 line-clamp-2">{box.notes}</p>
+                    <div className="space-y-2.5">
+                      {box.image_url && (
+                        <div className="w-full h-36 rounded-lg overflow-hidden border border-emerald-700/80 bg-emerald-900">
+                          <img
+                            src={box.image_url}
+                            alt={box.name}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                        </div>
                       )}
+
+                      <div className="space-y-1">
+                        <span className="inline-block bg-amber-400/20 text-amber-300 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded">
+                          Combo Box
+                        </span>
+                        <h4 className="font-extrabold text-sm text-white">{box.name}</h4>
+                        {box.notes && (
+                          <p className="text-[11px] text-emerald-200 line-clamp-2">{box.notes}</p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-emerald-800">
@@ -1023,7 +1037,7 @@ export default function StorefrontPage() {
         )}
 
         {/* Visual Measurement Guide */}
-        <section className="bg-gradient-to-br from-amber-50/90 via-amber-50 to-emerald-50/40 border border-amber-200/90 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+        <section className="bg-gradient-to-br from-amber-50/95 via-amber-50/90 to-emerald-50/70 border border-amber-200/90 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-200/70 pb-3">
             <div className="flex items-center gap-2.5 text-amber-950">
               <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-300/70 flex items-center justify-center text-amber-800">
@@ -1080,7 +1094,7 @@ export default function StorefrontPage() {
               placeholder="Search maize, beans, gari, tombrown, yam, koobi, milling..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white border border-stone-300 rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              className="w-full bg-white/95 backdrop-blur border border-amber-200/90 rounded-xl pl-10 pr-4 py-2.5 text-sm shadow-2xs focus:outline-none focus:ring-2 focus:ring-emerald-700"
             />
           </div>
 
@@ -1093,8 +1107,8 @@ export default function StorefrontPage() {
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
                     selectedCategory === cat
-                      ? "bg-emerald-800 text-white"
-                      : "bg-white border border-stone-200 text-stone-700 hover:bg-stone-100"
+                      ? "bg-emerald-800 text-white shadow-xs"
+                      : "bg-white/95 backdrop-blur border border-amber-200/80 text-stone-700 hover:bg-amber-50 shadow-2xs"
                   }`}
                 >
                   {cat}
@@ -1106,11 +1120,11 @@ export default function StorefrontPage() {
 
         {/* Product Cards Grid */}
         {loading ? (
-          <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center text-sm text-stone-500">
+          <div className="bg-white/95 rounded-2xl border border-stone-200 p-12 text-center text-sm text-stone-500">
             Loading fresh market items and today&apos;s prices...
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center text-sm text-stone-500">
+          <div className="bg-white/95 rounded-2xl border border-stone-200 p-12 text-center text-sm text-stone-500">
             No foodstuffs matched your search. Try another keyword.
           </div>
         ) : (
@@ -1129,11 +1143,22 @@ export default function StorefrontPage() {
                   key={product.id}
                   className={`bg-white rounded-2xl border p-5 shadow-xs flex flex-col justify-between space-y-4 transition ${
                     product.in_stock
-                      ? "border-stone-200 hover:border-emerald-400"
+                      ? "border-stone-200/90 hover:border-emerald-500 hover:shadow-md"
                       : "border-stone-200 opacity-65"
                   }`}
                 >
                   <div className="space-y-2.5">
+                    {product.image_url && (
+                      <div className="w-full h-40 rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+                        <img
+                          src={product.image_url}
+                          alt={product.name}
+                          className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+                          loading="lazy"
+                        />
+                      </div>
+                    )}
+
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         {product.category && (
@@ -1274,7 +1299,7 @@ export default function StorefrontPage() {
         )}
 
         {/* FAQ & Freshness Guarantee Section */}
-        <section id="faq" className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 space-y-4">
+        <section id="faq" className="bg-white/95 backdrop-blur border border-stone-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
           <div className="flex items-center gap-2 text-emerald-950 border-b border-stone-100 pb-3">
             <HelpCircle className="w-5 h-5 text-emerald-700" />
             <h3 className="font-extrabold text-base">Frequently Asked Questions & Freshness Guarantee</h3>
