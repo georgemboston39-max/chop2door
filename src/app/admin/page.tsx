@@ -115,17 +115,12 @@ function toGhanaIntlPhone(raw: string) {
   return `233${digits}`;
 }
 
-function maskPhone(phone: string) {
-  const clean = phone.replace(/\s+/g, "");
-  if (clean.length < 6) return clean;
-  return `${clean.slice(0, 3)}****${clean.slice(-3)}`;
-}
-
 export default function AdminDashboard() {
   const [unlocked, setUnlocked] = useState(false);
-  const [activePin, setActivePin] = useState("2026");
+  const [maskedAdminPhone, setMaskedAdminPhone] = useState("050****765");
   const [adminPhone, setAdminPhone] = useState("0506680765");
   const [pinInput, setPinInput] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
   // Forgot PIN / OTP Reset state (on Lock Screen)
@@ -192,25 +187,24 @@ export default function AdminDashboard() {
   const [savingExpenseId, setSavingExpenseId] = useState<number | null>(null);
   const [profitPeriod, setProfitPeriod] = useState<"7d" | "30d" | "all">("7d");
 
-  const loadAdminSettings = async () => {
-    const { data } = await supabase
-      .from("admin_settings")
-      .select("pin_code, admin_phone")
-      .eq("id", 1)
-      .maybeSingle();
-
-    if (data?.pin_code) {
-      setActivePin(String(data.pin_code).trim());
-    }
-    if (data?.admin_phone) {
-      const cleanPhone = String(data.admin_phone).trim();
-      setAdminPhone(cleanPhone);
-      setEditAdminPhone(cleanPhone);
+  const fetchMaskedPhone = async () => {
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "get_masked_phone" }),
+      });
+      const data = await res.json();
+      if (data?.maskedPhone) {
+        setMaskedAdminPhone(data.maskedPhone);
+      }
+    } catch {
+      // Fallback to default mask
     }
   };
 
   useEffect(() => {
-    loadAdminSettings();
+    fetchMaskedPhone();
   }, []);
 
   const loadAllData = async (silent = false) => {
@@ -273,63 +267,69 @@ export default function AdminDashboard() {
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setPinError(null);
-    if (pinInput.trim() === activePin) {
+    setPinBusy(true);
+
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "verify_pin", pin: pinInput.trim() }),
+      });
+      const data = await res.json();
+      setPinBusy(false);
+
+      if (!res.ok || !data?.ok) {
+        setPinError(data?.error || "Incorrect Admin PIN.");
+        return;
+      }
+
+      if (data.adminPhone) {
+        setAdminPhone(data.adminPhone);
+        setEditAdminPhone(data.adminPhone);
+      }
       setUnlocked(true);
       setPinInput("");
-    } else {
-      setPinError("Incorrect Admin PIN.");
+    } catch {
+      setPinBusy(false);
+      setPinError("Network error verifying PIN.");
     }
   };
 
   const handleRequestResetOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setOtpNotice(null);
-
-    const enteredDigits = verifyPhoneInput.replace(/\D/g, "");
-    const savedDigits = adminPhone.replace(/\D/g, "");
-
-    if (!enteredDigits || enteredDigits.slice(-9) !== savedDigits.slice(-9)) {
-      setOtpNotice({
-        type: "error",
-        text: `Phone number does not match registered admin number (${maskPhone(adminPhone)}).`,
-      });
-      return;
-    }
-
     setOtpBusy(true);
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
-    const { error } = await supabase.from("admin_settings").upsert(
-      {
-        id: 1,
-        pin_code: activePin,
-        admin_phone: adminPhone,
-        reset_otp: code,
-        otp_expires_at: expiresAt,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" }
-    );
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request_otp", phone: verifyPhoneInput.trim() }),
+      });
+      const data = await res.json();
+      setOtpBusy(false);
 
-    setOtpBusy(false);
+      if (!res.ok || !data?.ok) {
+        setOtpNotice({
+          type: "error",
+          text: data?.error || "Could not generate OTP.",
+        });
+        return;
+      }
 
-    if (error) {
-      setOtpNotice({ type: "error", text: error.message });
-      return;
+      setWhatsAppOtpUrl(data.waUrl);
+      setOtpSent(true);
+      setOtpNotice({
+        type: "success",
+        text: `OTP generated for ${data.maskedPhone || maskedAdminPhone}. Tap "Send OTP to My WhatsApp" below to receive it on your phone.`,
+      });
+      if (data.waUrl) {
+        window.open(data.waUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch {
+      setOtpBusy(false);
+      setOtpNotice({ type: "error", text: "Network error generating OTP." });
     }
-
-    const intl = toGhanaIntlPhone(adminPhone);
-    const msg = `🔐 *CHOP2DOOR Admin PIN Reset*\n\nYour 6-digit verification OTP is: *${code}*\n\nThis code expires in 10 minutes. Enter it on the CHOP2DOOR Admin unlock screen to set your new PIN.`;
-    const waUrl = `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`;
-
-    setWhatsAppOtpUrl(waUrl);
-    setOtpSent(true);
-    setOtpNotice({
-      type: "success",
-      text: `OTP generated for ${maskPhone(adminPhone)}. Tap "Send OTP to My WhatsApp" below to receive it on your phone.`,
-    });
-    window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
   const handleVerifyOtpAndResetPin = async (e: React.FormEvent) => {
@@ -354,62 +354,47 @@ export default function AdminDashboard() {
     }
 
     setOtpBusy(true);
-    const { data, error } = await supabase
-      .from("admin_settings")
-      .select("reset_otp, otp_expires_at")
-      .eq("id", 1)
-      .maybeSingle();
-
-    if (error || !data?.reset_otp) {
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "reset_with_otp",
+          otp: cleanOtp,
+          newPin: cleanNew,
+        }),
+      });
+      const data = await res.json();
       setOtpBusy(false);
-      setOtpNotice({ type: "error", text: "No active OTP found. Request a new code." });
-      return;
-    }
 
-    if (String(data.reset_otp).trim() !== cleanOtp) {
+      if (!res.ok || !data?.ok) {
+        setOtpNotice({ type: "error", text: data?.error || "Failed to reset PIN." });
+        return;
+      }
+
+      if (data.adminPhone) {
+        setAdminPhone(data.adminPhone);
+        setEditAdminPhone(data.adminPhone);
+      }
+
+      setForgotMode(false);
+      setOtpSent(false);
+      setVerifyPhoneInput("");
+      setOtpInput("");
+      setResetNewPin("");
+      setResetConfirmPin("");
+      setWhatsAppOtpUrl(null);
+      setPinError(null);
+      setUnlocked(true);
+      setAdminNotice({
+        type: "success",
+        text: "Admin PIN reset successfully via OTP! You are now unlocked.",
+      });
+      setTimeout(() => setAdminNotice(null), 4500);
+    } catch {
       setOtpBusy(false);
-      setOtpNotice({ type: "error", text: "Invalid OTP code. Check your WhatsApp message and try again." });
-      return;
+      setOtpNotice({ type: "error", text: "Network error resetting PIN." });
     }
-
-    if (data.otp_expires_at && new Date(data.otp_expires_at).getTime() < Date.now()) {
-      setOtpBusy(false);
-      setOtpNotice({ type: "error", text: "This OTP has expired. Request a new one." });
-      return;
-    }
-
-    const { error: saveErr } = await supabase
-      .from("admin_settings")
-      .update({
-        pin_code: cleanNew,
-        reset_otp: null,
-        otp_expires_at: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", 1);
-
-    setOtpBusy(false);
-
-    if (saveErr) {
-      setOtpNotice({ type: "error", text: saveErr.message });
-      return;
-    }
-
-    setActivePin(cleanNew);
-    setForgotMode(false);
-    setOtpSent(false);
-    setVerifyPhoneInput("");
-    setOtpInput("");
-    setResetNewPin("");
-    setResetConfirmPin("");
-    setWhatsAppOtpUrl(null);
-    setPinError(null);
-    setUnlocked(true);
-    setAdminNotice({
-      type: "success",
-      text: "Admin PIN reset successfully via OTP! You are now unlocked.",
-    });
-    setTimeout(() => setAdminNotice(null), 4500);
   };
 
   const handleChangePin = async (e: React.FormEvent) => {
@@ -421,10 +406,6 @@ export default function AdminDashboard() {
     const cleanConfirm = confirmPinInput.trim();
     const cleanPhone = editAdminPhone.trim();
 
-    if (cleanCurrent !== activePin) {
-      setChangePinError("Current Admin PIN is incorrect.");
-      return;
-    }
     if (cleanNew.length < 4) {
       setChangePinError("New PIN must be at least 4 characters.");
       return;
@@ -439,33 +420,40 @@ export default function AdminDashboard() {
     }
 
     setChangingPin(true);
-    const { error } = await supabase.from("admin_settings").upsert(
-      {
-        id: 1,
-        pin_code: cleanNew,
-        admin_phone: cleanPhone,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" }
-    );
-    setChangingPin(false);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "change_pin",
+          currentPin: cleanCurrent,
+          newPin: cleanNew,
+          adminPhone: cleanPhone,
+        }),
+      });
+      const data = await res.json();
+      setChangingPin(false);
 
-    if (error) {
-      setChangePinError(error.message);
-      return;
+      if (!res.ok || !data?.ok) {
+        setChangePinError(data?.error || "Could not update PIN.");
+        return;
+      }
+
+      setAdminPhone(cleanPhone);
+      await fetchMaskedPhone();
+      setChangePinOpen(false);
+      setCurrentPinInput("");
+      setNewPinInput("");
+      setConfirmPinInput("");
+      setAdminNotice({
+        type: "success",
+        text: `Admin PIN & OTP recovery number (${cleanPhone}) updated!`,
+      });
+      setTimeout(() => setAdminNotice(null), 4000);
+    } catch {
+      setChangingPin(false);
+      setChangePinError("Network error updating PIN.");
     }
-
-    setActivePin(cleanNew);
-    setAdminPhone(cleanPhone);
-    setChangePinOpen(false);
-    setCurrentPinInput("");
-    setNewPinInput("");
-    setConfirmPinInput("");
-    setAdminNotice({
-      type: "success",
-      text: `Admin PIN & OTP recovery number (${cleanPhone}) updated!`,
-    });
-    setTimeout(() => setAdminNotice(null), 4000);
   };
 
   const metrics = useMemo(() => {
@@ -1234,9 +1222,10 @@ export default function AdminDashboard() {
               )}
               <button
                 type="submit"
-                className="w-full bg-emerald-800 hover:bg-emerald-700 text-white font-extrabold text-sm py-3 rounded-xl transition"
+                disabled={pinBusy}
+                className="w-full bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm py-3 rounded-xl transition"
               >
-                Unlock Dashboard
+                {pinBusy ? "Verifying..." : "Unlock Dashboard"}
               </button>
 
               <div className="pt-1 text-center">
@@ -1262,7 +1251,7 @@ export default function AdminDashboard() {
                   Admin Phone OTP Verification
                 </p>
                 <p className="text-[11px] text-amber-900">
-                  Registered number: <strong>{maskPhone(adminPhone)}</strong>
+                  Registered number: <strong>{maskedAdminPhone}</strong>
                 </p>
               </div>
 
@@ -1310,7 +1299,7 @@ export default function AdminDashboard() {
                       className="w-full inline-flex items-center justify-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold py-2.5 px-3 rounded-xl transition"
                     >
                       <MessageCircle className="w-4 h-4" />
-                      Send OTP to My WhatsApp ({maskPhone(adminPhone)})
+                      Send OTP to My WhatsApp ({maskedAdminPhone})
                     </a>
                   )}
 
