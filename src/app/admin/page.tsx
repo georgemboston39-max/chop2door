@@ -18,6 +18,7 @@ import {
   Search,
   AlertCircle,
   Eye,
+  EyeOff,
   X,
   Save,
   Trash2,
@@ -27,6 +28,8 @@ import {
   TrendingUp,
   KeyRound,
   Smartphone,
+  Star,
+  UserCheck,
 } from "lucide-react";
 
 const supabase = createClient(
@@ -82,6 +85,17 @@ type Product = {
   notes?: string | null;
   in_stock: boolean;
   product_variants: Variant[];
+};
+
+type CustomerReview = {
+  id: number;
+  customer_name: string;
+  delivery_zone: string | null;
+  order_code: string | null;
+  rating: number;
+  comment: string;
+  is_visible: boolean;
+  created_at: string;
 };
 
 type AggregatedMarketItem = {
@@ -142,10 +156,11 @@ export default function AdminDashboard() {
   const [changingPin, setChangingPin] = useState(false);
   const [changePinError, setChangePinError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"orders" | "shopping" | "catalog" | "profit">("orders");
+  const [activeTab, setActiveTab] = useState<"orders" | "shopping" | "catalog" | "profit" | "reviews">("orders");
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [reviews, setReviews] = useState<CustomerReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -186,13 +201,19 @@ export default function AdminDashboard() {
   const [savingExpenseId, setSavingExpenseId] = useState<number | null>(null);
   const [profitPeriod, setProfitPeriod] = useState<"7d" | "30d" | "all">("7d");
 
+  // Reviews moderation state
+  const [reviewFilter, setReviewFilter] = useState<"all" | "visible" | "hidden">("all");
+  const [reviewSearch, setReviewSearch] = useState("");
+  const [busyReviewId, setBusyReviewId] = useState<number | null>(null);
+
   const loadAllData = async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
 
-    const [ordersRes, productsRes] = await Promise.all([
+    const [ordersRes, productsRes, reviewsRes] = await Promise.all([
       supabase.from("orders").select("*").order("created_at", { ascending: false }),
       supabase.from("products").select("*, product_variants(*)").order("name"),
+      supabase.from("reviews").select("*").order("created_at", { ascending: false }),
     ]);
 
     if (!ordersRes.error && ordersRes.data) {
@@ -231,6 +252,10 @@ export default function AdminDashboard() {
         });
       });
       setVariantPriceEdits(priceMap);
+    }
+
+    if (!reviewsRes.error && reviewsRes.data) {
+      setReviews(reviewsRes.data as CustomerReview[]);
     }
 
     setLoading(false);
@@ -1171,6 +1196,85 @@ export default function AdminDashboard() {
     );
   }, [products, catalogSearch]);
 
+  // Reviews moderation handlers & stats
+  const reviewStats = useMemo(() => {
+    const total = reviews.length;
+    const visible = reviews.filter((r) => r.is_visible).length;
+    const hidden = total - visible;
+    const avg =
+      total > 0 ? reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / total : 5.0;
+    return { total, visible, hidden, avg };
+  }, [reviews]);
+
+  const filteredReviews = useMemo(() => {
+    return reviews.filter((r) => {
+      if (reviewFilter === "visible" && !r.is_visible) return false;
+      if (reviewFilter === "hidden" && r.is_visible) return false;
+      const q = reviewSearch.toLowerCase().trim();
+      if (!q) return true;
+      return (
+        r.customer_name.toLowerCase().includes(q) ||
+        r.comment.toLowerCase().includes(q) ||
+        (r.order_code || "").toLowerCase().includes(q) ||
+        (r.delivery_zone || "").toLowerCase().includes(q)
+      );
+    });
+  }, [reviews, reviewFilter, reviewSearch]);
+
+  const toggleReviewVisibility = async (review: CustomerReview) => {
+    setBusyReviewId(review.id);
+    setAdminNotice(null);
+    const nextVisible = !review.is_visible;
+
+    const { error } = await supabase
+      .from("reviews")
+      .update({ is_visible: nextVisible })
+      .eq("id", review.id);
+
+    setBusyReviewId(null);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setReviews((prev) =>
+      prev.map((r) => (r.id === review.id ? { ...r, is_visible: nextVisible } : r))
+    );
+    setAdminNotice({
+      type: "success",
+      text: nextVisible
+        ? `Review from ${review.customer_name} is now visible on storefront.`
+        : `Review from ${review.customer_name} hidden from storefront.`,
+    });
+    setTimeout(() => setAdminNotice(null), 3000);
+  };
+
+  const deleteReview = async (review: CustomerReview) => {
+    if (
+      !window.confirm(
+        `Permanently delete ${review.customer_name}'s ${review.rating}-star review?`
+      )
+    ) {
+      return;
+    }
+
+    setBusyReviewId(review.id);
+    setAdminNotice(null);
+
+    const { error } = await supabase.from("reviews").delete().eq("id", review.id);
+    setBusyReviewId(null);
+
+    if (error) {
+      setAdminNotice({ type: "error", text: error.message });
+      return;
+    }
+
+    setReviews((prev) => prev.filter((r) => r.id !== review.id));
+    setAdminNotice({ type: "success", text: "Review deleted permanently." });
+    setTimeout(() => setAdminNotice(null), 3000);
+  };
+
   if (!unlocked) {
     return (
       <div className="min-h-screen bg-emerald-950 flex items-center justify-center p-4">
@@ -1487,7 +1591,7 @@ export default function AdminDashboard() {
         </section>
 
         {/* Main Workspace Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-white p-1.5 rounded-2xl border border-stone-200 shadow-xs">
           <button
             type="button"
             onClick={() => setActiveTab("orders")}
@@ -1539,11 +1643,24 @@ export default function AdminDashboard() {
             <TrendingUp className="w-4 h-4 shrink-0" />
             <span>Profit &amp; Expenses</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("reviews")}
+            className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition ${
+              activeTab === "reviews"
+                ? "bg-emerald-900 text-amber-300 shadow-xs"
+                : "text-stone-600 hover:bg-stone-100"
+            }`}
+          >
+            <Star className="w-4 h-4 shrink-0" />
+            <span>Reviews ({reviews.length})</span>
+          </button>
         </div>
 
         {loading ? (
           <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center text-sm text-stone-500">
-            Loading CHOP2DOOR orders, profit ledger, and market inventory...
+            Loading CHOP2DOOR orders, profit ledger, reviews, and market inventory...
           </div>
         ) : activeTab === "orders" ? (
           <section className="space-y-4">
@@ -2228,7 +2345,7 @@ export default function AdminDashboard() {
               ))}
             </div>
           </section>
-        ) : (
+        ) : activeTab === "profit" ? (
           <section className="space-y-5">
             <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -2518,6 +2635,195 @@ export default function AdminDashboard() {
                     );
                   })}
                 </div>
+              </div>
+            )}
+          </section>
+        ) : (
+          /* Customer Reviews Moderation Tab */
+          <section className="space-y-4">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase">
+                  Average Rating
+                </span>
+                <p className="text-xl sm:text-2xl font-black text-emerald-950 mt-1 flex items-center gap-1.5">
+                  {reviewStats.avg.toFixed(1)}
+                  <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                </p>
+                <span className="text-[11px] text-stone-500">
+                  Across {reviewStats.total} review(s)
+                </span>
+              </div>
+
+              <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase">
+                  Live on Storefront
+                </span>
+                <p className="text-xl sm:text-2xl font-black text-emerald-700 mt-1">
+                  {reviewStats.visible}
+                </p>
+                <span className="text-[11px] text-emerald-700 font-semibold">
+                  Publicly visible
+                </span>
+              </div>
+
+              <div className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[11px] font-bold text-stone-500 uppercase">
+                  Hidden Reviews
+                </span>
+                <p className="text-xl sm:text-2xl font-black text-stone-700 mt-1">
+                  {reviewStats.hidden}
+                </p>
+                <span className="text-[11px] text-stone-500">
+                  Unpublished from site
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-white border border-stone-200 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search reviews by customer name, comment, order code, or area..."
+                    value={reviewSearch}
+                    onChange={(e) => setReviewSearch(e.target.value)}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm"
+                  />
+                </div>
+
+                <div className="flex bg-stone-100 p-1 rounded-xl text-xs font-bold shrink-0">
+                  {[
+                    { id: "all", label: `All (${reviewStats.total})` },
+                    { id: "visible", label: `Visible (${reviewStats.visible})` },
+                    { id: "hidden", label: `Hidden (${reviewStats.hidden})` },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setReviewFilter(f.id as "all" | "visible" | "hidden")}
+                      className={`px-3 py-1.5 rounded-lg transition ${
+                        reviewFilter === f.id
+                          ? "bg-emerald-900 text-amber-300"
+                          : "text-stone-700 hover:bg-stone-200"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {filteredReviews.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center text-sm text-stone-500">
+                No customer reviews match this filter yet.
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-4">
+                {filteredReviews.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className={`bg-white border rounded-2xl p-4 shadow-xs flex flex-col justify-between space-y-3 transition ${
+                      rev.is_visible ? "border-stone-200" : "border-amber-300 bg-amber-50/40 opacity-85"
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-0.5">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <Star
+                              key={star}
+                              className={`w-4 h-4 ${
+                                star <= rev.rating
+                                  ? "fill-amber-400 text-amber-400"
+                                  : "fill-stone-200 text-stone-300"
+                              }`}
+                            />
+                          ))}
+                          <span className="ml-1.5 text-xs font-extrabold text-stone-800">
+                            {rev.rating}/5
+                          </span>
+                        </div>
+
+                        <span
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                            rev.is_visible
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-200 text-amber-950"
+                          }`}
+                        >
+                          {rev.is_visible ? "Visible on Site" : "Hidden"}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-stone-800 leading-relaxed bg-stone-50 border border-stone-200/70 rounded-xl p-3">
+                        &ldquo;{rev.comment}&rdquo;
+                      </p>
+                    </div>
+
+                    <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div>
+                        <p className="font-extrabold text-stone-900">{rev.customer_name}</p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500">
+                          {rev.delivery_zone && (
+                            <span>{rev.delivery_zone.split("(")[0].trim()}</span>
+                          )}
+                          {rev.order_code && (
+                            <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold px-1.5 py-0.2 rounded">
+                              <UserCheck className="w-3 h-3" />
+                              {rev.order_code}
+                            </span>
+                          )}
+                          <span>
+                            •{" "}
+                            {new Date(rev.created_at).toLocaleDateString("en-GH", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busyReviewId === rev.id}
+                          onClick={() => toggleReviewVisibility(rev)}
+                          className={`inline-flex items-center gap-1 font-bold text-[11px] px-2.5 py-1.5 rounded-lg border transition ${
+                            rev.is_visible
+                              ? "bg-stone-100 hover:bg-stone-200 border-stone-300 text-stone-800"
+                              : "bg-emerald-800 hover:bg-emerald-700 border-emerald-800 text-white"
+                          }`}
+                        >
+                          {rev.is_visible ? (
+                            <>
+                              <EyeOff className="w-3.5 h-3.5" />
+                              Hide
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3.5 h-3.5" />
+                              Show
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busyReviewId === rev.id}
+                          onClick={() => deleteReview(rev)}
+                          className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-bold text-[11px] px-2.5 py-1.5 rounded-lg transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </section>
