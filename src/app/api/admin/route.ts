@@ -1,184 +1,187 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import crypto from "crypto";
 
-const COOKIE_NAME = "c2d_admin_session";
-
-function getServerSupabase() {
+function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-
-  return createClient(url, key, {
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  return createClient(url, serviceKey, {
     auth: { persistSession: false },
   });
 }
 
-function getExpectedPin() {
-  return (process.env.ADMIN_PIN || process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
+function maskPhone(phone: string) {
+  const clean = phone.replace(/\s+/g, "");
+  if (clean.length < 6) return clean;
+  return `${clean.slice(0, 3)}****${clean.slice(-3)}`;
 }
 
-function signToken(pin: string) {
-  const secret =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    "chop2door-session-secret";
-  return crypto.createHmac("sha256", secret).update(`admin:${pin}`).digest("hex");
-}
-
-function isAuthorized(req: NextRequest) {
-  const cookieVal = req.cookies.get(COOKIE_NAME)?.value;
-  if (!cookieVal) return false;
-  return cookieVal === signToken(getExpectedPin());
-}
-
-export async function GET(req: NextRequest) {
-  return NextResponse.json({ authenticated: isAuthorized(req) });
+function toGhanaIntlPhone(raw: string) {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("0")) return `233${digits.slice(1)}`;
+  if (digits.startsWith("233")) return digits;
+  return `233${digits}`;
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { action } = body;
+    const action = String(body?.action || "");
+    const supabase = getAdminSupabase();
 
-    if (action === "login") {
-      const submittedPin = String(body.pin || "").trim();
-      if (submittedPin !== getExpectedPin()) {
-        return NextResponse.json(
-          { error: "Incorrect Admin PIN." },
-          { status: 401 }
-        );
+    // Load current admin settings safely on the server
+    const { data: settings } = await supabase
+      .from("admin_settings")
+      .select("pin_code, admin_phone, reset_otp, otp_expires_at")
+      .eq("id", 1)
+      .maybeSingle();
+
+    const currentPin = String(settings?.pin_code || "2026").trim();
+    const currentPhone = String(settings?.admin_phone || "0506680765").trim();
+
+    if (action === "get_masked_phone") {
+      return NextResponse.json({ maskedPhone: maskPhone(currentPhone) });
+    }
+
+    if (action === "verify_pin") {
+      const pin = String(body?.pin || "").trim();
+      if (pin !== currentPin) {
+        return NextResponse.json({ error: "Incorrect Admin PIN." }, { status: 401 });
       }
-
-      const res = NextResponse.json({ ok: true });
-      res.cookies.set(COOKIE_NAME, signToken(submittedPin), {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 12,
-      });
-      return res;
+      return NextResponse.json({ ok: true, adminPhone: currentPhone });
     }
 
-    if (action === "logout") {
-      const res = NextResponse.json({ ok: true });
-      res.cookies.delete(COOKIE_NAME);
-      return res;
-    }
+    if (action === "request_otp") {
+      const enteredDigits = String(body?.phone || "").replace(/\D/g, "");
+      const savedDigits = currentPhone.replace(/\D/g, "");
 
-    if (!isAuthorized(req)) {
-      return NextResponse.json(
-        { error: "Session expired. Please unlock with your Admin PIN." },
-        { status: 401 }
-      );
-    }
-
-    const supabase = getServerSupabase();
-
-    if (action === "load_all") {
-      const [ordersRes, productsRes] = await Promise.all([
-        supabase.from("orders").select("*").order("created_at", { ascending: false }),
-        supabase.from("products").select("*, product_variants(*)").order("name"),
-      ]);
-
-      if (ordersRes.error) {
-        return NextResponse.json({ error: ordersRes.error.message }, { status: 400 });
-      }
-      return NextResponse.json({
-        orders: ordersRes.data || [],
-        products: productsRes.data || [],
-      });
-    }
-
-    if (action === "update_order") {
-      const { id, updates } = body;
-      const { error } = await supabase.from("orders").update(updates).eq("id", id);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      return NextResponse.json({ ok: true });
-    }
-
-    if (action === "delete_orders") {
-      const ids: number[] = Array.isArray(body.ids) ? body.ids : [];
-      if (ids.length === 0) return NextResponse.json({ ok: true });
-      const { error } = await supabase.from("orders").delete().in("id", ids);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      return NextResponse.json({ ok: true });
-    }
-
-    if (action === "create_product") {
-      const { product, variant } = body;
-      const { data: createdProd, error: prodErr } = await supabase
-        .from("products")
-        .insert(product)
-        .select()
-        .single();
-
-      if (prodErr || !createdProd) {
+      if (!enteredDigits || enteredDigits.slice(-9) !== savedDigits.slice(-9)) {
         return NextResponse.json(
-          { error: prodErr?.message || "Could not create product." },
+          {
+            error: `Phone number does not match registered admin number (${maskPhone(
+              currentPhone
+            )}).`,
+          },
           { status: 400 }
         );
       }
 
-      const { error: varErr } = await supabase.from("product_variants").insert({
-        product_id: createdProd.id,
-        unit_label: variant.unit_label,
-        price_ghc: variant.price_ghc,
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+
+      const { error } = await supabase.from("admin_settings").upsert(
+        {
+          id: 1,
+          pin_code: currentPin,
+          admin_phone: currentPhone,
+          reset_otp: code,
+          otp_expires_at: expiresAt,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" }
+      );
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      const intl = toGhanaIntlPhone(currentPhone);
+      const msg = `🔐 *CHOP2DOOR Admin PIN Reset*\n\nYour 6-digit verification OTP is: *${code}*\n\nThis code expires in 10 minutes. Enter it on the CHOP2DOOR Admin unlock screen to set your new PIN.`;
+      const waUrl = `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`;
+
+      return NextResponse.json({
+        ok: true,
+        waUrl,
+        maskedPhone: maskPhone(currentPhone),
       });
+    }
 
-      if (varErr) {
-        return NextResponse.json({ error: varErr.message }, { status: 400 });
+    if (action === "reset_with_otp") {
+      const otp = String(body?.otp || "").trim();
+      const newPin = String(body?.newPin || "").trim();
+
+      if (otp.length !== 6) {
+        return NextResponse.json({ error: "Enter the 6-digit OTP code." }, { status: 400 });
       }
-      return NextResponse.json({ ok: true, product: createdProd });
-    }
-
-    if (action === "toggle_stock") {
-      const { id, in_stock } = body;
-      const { error } = await supabase
-        .from("products")
-        .update({ in_stock })
-        .eq("id", id);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      return NextResponse.json({ ok: true });
-    }
-
-    if (action === "update_variants") {
-      const updates: Array<{ id: number; price_ghc: number }> = body.updates || [];
-      for (const u of updates) {
-        const { error } = await supabase
-          .from("product_variants")
-          .update({ price_ghc: u.price_ghc })
-          .eq("id", u.id);
-        if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      if (newPin.length < 4) {
+        return NextResponse.json(
+          { error: "New PIN must be at least 4 digits." },
+          { status: 400 }
+        );
       }
-      return NextResponse.json({ ok: true });
-    }
+      if (!settings?.reset_otp || String(settings.reset_otp).trim() !== otp) {
+        return NextResponse.json({ error: "Invalid OTP code." }, { status: 400 });
+      }
+      if (
+        settings.otp_expires_at &&
+        new Date(settings.otp_expires_at).getTime() < Date.now()
+      ) {
+        return NextResponse.json(
+          { error: "This OTP has expired. Request a new one." },
+          { status: 400 }
+        );
+      }
 
-    if (action === "add_variant") {
-      const { product_id, unit_label, price_ghc } = body;
       const { error } = await supabase
-        .from("product_variants")
-        .insert({ product_id, unit_label, price_ghc });
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      return NextResponse.json({ ok: true });
+        .from("admin_settings")
+        .update({
+          pin_code: newPin,
+          reset_otp: null,
+          otp_expires_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", 1);
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      return NextResponse.json({ ok: true, adminPhone: currentPhone });
     }
 
-    if (action === "delete_variant") {
-      const { id } = body;
-      const { error } = await supabase.from("product_variants").delete().eq("id", id);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      return NextResponse.json({ ok: true });
+    if (action === "change_pin") {
+      const oldPin = String(body?.currentPin || "").trim();
+      const newPin = String(body?.newPin || "").trim();
+      const newPhone = String(body?.adminPhone || "").trim();
+
+      if (oldPin !== currentPin) {
+        return NextResponse.json(
+          { error: "Current Admin PIN is incorrect." },
+          { status: 401 }
+        );
+      }
+      if (newPin.length < 4) {
+        return NextResponse.json(
+          { error: "New PIN must be at least 4 characters." },
+          { status: 400 }
+        );
+      }
+      if (newPhone.replace(/\D/g, "").length < 9) {
+        return NextResponse.json(
+          { error: "Enter a valid Ghana recovery phone number." },
+          { status: 400 }
+        );
+      }
+
+      const { error } = await supabase.from("admin_settings").upsert(
+        {
+          id: 1,
+          pin_code: newPin,
+          admin_phone: newPhone,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" }
+      );
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      return NextResponse.json({ ok: true, adminPhone: newPhone });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Server error" },
-      { status: 500 }
-    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Server error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
