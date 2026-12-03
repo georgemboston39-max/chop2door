@@ -1,15 +1,21 @@
-@import "tailwindcss";
-
-:root {
-  --background: #fafaf9;
-  --foreground: #1c1917;
-}
-
-html,
-body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+.chop2door-market-bg {
+  background-color: #faf7f0;
+  background-image:
+    radial-gradient(at 0% 0%, rgba(6, 78, 59, 0.08) 0px, transparent 50%),
+    radial-gradient(at 100% 12%, rgba(245, 158, 11, 0.1) 0px, transparent 48%),
+    radial-gradient(at 50% 100%, rgba(6, 95, 70, 0.07) 0px, transparent 55%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(120, 113, 108, 0.035) 0px,
+      rgba(120, 113, 108, 0.035) 1px,
+      transparent 1px,
+      transparent 14px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(6, 78, 59, 0.03) 0px,
+      rgba(6, 78, 59, 0.03) 1px,
+      transparent 1px,
+      transparent 14px
+    );
 }
