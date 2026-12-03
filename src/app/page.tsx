@@ -143,11 +143,11 @@ const MEASUREMENT_GUIDE = [
 const FAQ_ITEMS = [
   {
     q: "How fresh are the foodstuffs and milled powders?",
-    a: "All grains, beans, dried fish, and tubers are sourced the very same day from Kotokuraba and Abura markets in Cape Coast. Custom corn, millet, and wheat milling is done fresh right before evening dispatch.",
+    a: "All grains, beans, dried fish, and tubers are sourced the very same day from Kotokuraba and Abura markets in Cape Coast. Custom corn, millet, and wheat milling is done fresh right before dispatch.",
   },
   {
     q: "What are your order cut-off and delivery hours?",
-    a: "We operate Monday to Saturday, 7:00 AM – 8:00 PM. Orders placed and confirmed via MoMo before 3:30 PM qualify for same-day afternoon/evening delivery (4:00 PM – 8:00 PM).",
+    a: "We operate Monday to Saturday, 10:00 AM – 7:00 PM. Orders placed and confirmed via MoMo within operating hours are freshly shopped, milled, and delivered between 10:00 AM and 7:00 PM.",
   },
   {
     q: "How do I confirm my MoMo payment?",
@@ -188,7 +188,7 @@ export default function StorefrontPage() {
   const [landmark, setLandmark] = useState("");
   const [deliveryNote, setDeliveryNote] = useState("");
   const [substitutionPref, setSubstitutionPref] = useState("Call / WhatsApp me first");
-  const [deliveryWindow, setDeliveryWindow] = useState("4:00 PM - 6:00 PM");
+  const [deliveryWindow, setDeliveryWindow] = useState("10:00 AM - 1:00 PM");
   const [momoTxnId, setMomoTxnId] = useState("");
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const [copiedMomo, setCopiedMomo] = useState(false);
@@ -242,7 +242,14 @@ export default function StorefrontPage() {
         if (parsed.landmark) setLandmark(parsed.landmark);
         if (parsed.deliveryNote) setDeliveryNote(parsed.deliveryNote);
         if (parsed.substitutionPref) setSubstitutionPref(parsed.substitutionPref);
-        if (parsed.deliveryWindow) setDeliveryWindow(parsed.deliveryWindow);
+        if (
+          parsed.deliveryWindow &&
+          ["10:00 AM - 1:00 PM", "1:00 PM - 4:00 PM", "4:00 PM - 7:00 PM"].includes(
+            parsed.deliveryWindow
+          )
+        ) {
+          setDeliveryWindow(parsed.deliveryWindow);
+        }
         if (parsed.lastOrderCode) setTrackCode(parsed.lastOrderCode);
       }
     } catch {
@@ -386,8 +393,8 @@ export default function StorefrontPage() {
   };
 
   const promoShareMessage =
-    `🛒 *CHOP2DOOR Cape Coast — Fresh Market & Milling Delivered After Work!*\n\n` +
-    `Busy at work or lectures in UCC, Abura, Kakumdo, Effutu, or Kotokuraba? Order clean Ghanaian grains, beans, gari, dried fish, tubers & freshly milled corn/millet powders in Cups, Olunkas, and Rubbers—delivered straight to your doorstep (4 PM – 8 PM).\n\n` +
+    `🛒 *CHOP2DOOR Cape Coast — Fresh Market & Milling Delivered to Your Doorstep!*\n\n` +
+    `Busy at work or lectures in UCC, Abura, Kakumdo, Effutu, or Kotokuraba? Order clean Ghanaian grains, beans, gari, dried fish, tubers & freshly milled corn/millet powders in Cups, Olunkas, and Rubbers—delivered straight to your doorstep (10:00 AM – 7:00 PM).\n\n` +
     `👉 Order online now: ${STORE_URL}\n` +
     `📞 WhatsApp Desk: ${SUPPORT_PHONE_DISPLAY}`;
 
@@ -435,8 +442,8 @@ export default function StorefrontPage() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 46px Arial, sans-serif";
-    ctx.fillText("Close from work late? Skip the market", 90, 420);
-    ctx.fillText("stress—we shop, mill & deliver to you!", 90, 480);
+    ctx.fillText("Busy schedule? Skip the market stress—", 90, 420);
+    ctx.fillText("we shop, mill & deliver right to you!", 90, 480);
 
     ctx.fillStyle = "rgba(2, 44, 34, 0.78)";
     ctx.fillRect(90, 540, 900, 420);
@@ -448,7 +455,7 @@ export default function StorefrontPage() {
       "✓ Grains, Beans, Gari, Tubers, Dried Fish & Oils",
       "✓ Accurate Cups, Olunkas & Rubbers",
       "✓ Freshly Milled Corn, Millet & Tombrown",
-      "✓ Evening Delivery Slots: 4:00 PM – 8:00 PM",
+      "✓ Delivery Hours: 10:00 AM – 7:00 PM",
       "✓ UCC • Abura • Kakumdo • Effutu • Moree",
     ];
     ctx.fillStyle = "#ecfdf5";
@@ -462,7 +469,7 @@ export default function StorefrontPage() {
 
     ctx.fillStyle = "#022c22";
     ctx.font = "900 34px Arial, sans-serif";
-    ctx.fillText("ORDER ONLINE (CUT-OFF: 3:30 PM DAILY)", 130, 1080);
+    ctx.fillText("ORDER ONLINE (10:00 AM – 7:00 PM DAILY)", 130, 1080);
 
     ctx.font = "bold 36px Arial, sans-serif";
     ctx.fillText("chop2door-market.vercel.app", 130, 1140);
@@ -819,7 +826,7 @@ export default function StorefrontPage() {
               </h1>
             </div>
             <p className="text-[11px] sm:text-xs text-emerald-200 truncate">
-              Fresh market foodstuffs & custom milling delivered after work
+              Fresh market foodstuffs & custom milling delivered to your doorstep
             </p>
           </div>
 
@@ -892,10 +899,10 @@ export default function StorefrontPage() {
         <div className="max-w-6xl mx-auto grid md:grid-cols-3 gap-6 items-center">
           <div className="md:col-span-2 space-y-3">
             <span className="inline-block bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold px-3 py-1 rounded-full">
-              Built for Busy Workers in Cape Coast • Same-Day Cut-Off: 3:30 PM
+              Cape Coast Market Delivery • Open 10:00 AM – 7:00 PM
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight">
-              Close from work late? Your market shopping & milling arrives at your doorstep.
+              Busy schedule? Your fresh market shopping & milling arrives at your doorstep.
             </h2>
             <p className="text-xs sm:text-sm text-emerald-100 max-w-2xl leading-relaxed">
               Order authentic Ghanaian grains, beans, gari, tubers, dried fish, oils, and freshly
@@ -904,7 +911,7 @@ export default function StorefrontPage() {
             <div className="flex flex-wrap gap-3 pt-1 text-xs font-semibold text-amber-200">
               <span className="flex items-center gap-1.5">
                 <Clock className="w-4 h-4 text-amber-400" />
-                Evening Delivery Slots (4 PM – 8 PM)
+                Delivery Hours (10:00 AM – 7:00 PM)
               </span>
               <span className="flex items-center gap-1.5">
                 <MapPin className="w-4 h-4 text-amber-400" />
@@ -922,8 +929,8 @@ export default function StorefrontPage() {
               Cup, Olunka, or Rubber size.
             </p>
             <p className="text-emerald-100">
-              <strong>2. Drop Your GPS Pin:</strong> Choose your Cape Coast zone and evening delivery
-              window.
+              <strong>2. Drop Your GPS Pin:</strong> Choose your Cape Coast zone and preferred
+              10 AM – 7 PM delivery window.
             </p>
             <p className="text-emerald-100">
               <strong>3. Pay via MoMo:</strong> Send payment & confirm on WhatsApp for same-day
@@ -1227,13 +1234,13 @@ export default function StorefrontPage() {
               Operating Hours & Delivery
             </p>
             <p>
-              <strong>Market & Milling Hours:</strong> Mon – Sat, 7:00 AM – 8:00 PM
+              <strong>Market & Milling Hours:</strong> Mon – Sat, 10:00 AM – 7:00 PM
             </p>
             <p>
-              <strong>Same-Day Cut-Off:</strong> Order & confirm MoMo before 3:30 PM
+              <strong>Same-Day Delivery:</strong> Order & confirm MoMo during operating hours
             </p>
             <p>
-              <strong>Delivery Slots:</strong> 12:00 PM – 2:00 PM &amp; 4:00 PM – 8:00 PM
+              <strong>Delivery Slots:</strong> 10:00 AM – 1:00 PM, 1:00 PM – 4:00 PM &amp; 4:00 PM – 7:00 PM
             </p>
           </div>
 
@@ -1328,13 +1335,13 @@ export default function StorefrontPage() {
                   <span className="bg-amber-400 text-emerald-950 font-black text-[10px] px-2.5 py-0.5 rounded">
                     CAPE COAST MARKET
                   </span>
-                  <span className="text-[10px] font-bold text-amber-200">4 PM – 8 PM DELIVERY</span>
+                  <span className="text-[10px] font-bold text-amber-200">10 AM – 7 PM DELIVERY</span>
                 </div>
 
                 <div>
                   <h3 className="text-xl font-black tracking-tight">CHOP2DOOR</h3>
                   <p className="text-xs text-amber-200 font-semibold">
-                    Fresh Market Foodstuffs & Custom Milling Delivered After Work
+                    Fresh Market Foodstuffs & Custom Milling Delivered to Your Doorstep
                   </p>
                 </div>
 
@@ -1793,9 +1800,9 @@ export default function StorefrontPage() {
                           onChange={(e) => setDeliveryWindow(e.target.value)}
                           className="w-full text-xs font-semibold border border-stone-300 rounded-xl px-3 py-2.5 bg-white"
                         >
-                          <option value="12:00 PM - 2:00 PM">12:00 PM - 2:00 PM</option>
-                          <option value="4:00 PM - 6:00 PM">4:00 PM - 6:00 PM</option>
-                          <option value="6:00 PM - 8:00 PM">6:00 PM - 8:00 PM</option>
+                          <option value="10:00 AM - 1:00 PM">10:00 AM - 1:00 PM</option>
+                          <option value="1:00 PM - 4:00 PM">1:00 PM - 4:00 PM</option>
+                          <option value="4:00 PM - 7:00 PM">4:00 PM - 7:00 PM</option>
                         </select>
                       </div>
                     </div>
