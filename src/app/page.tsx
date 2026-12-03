@@ -29,6 +29,7 @@ import {
   Download,
   Printer,
   FileText,
+  Sparkles,
   Truck,
 } from "lucide-react";
 
@@ -43,6 +44,7 @@ type Product = {
   id: number;
   name: string;
   category?: string | null;
+  image_url?: string | null;
   varieties?: string[] | null;
   prep_services?: string[] | null;
   notes: string | null;
@@ -288,6 +290,16 @@ export default function StorefrontPage() {
 
     loadProducts();
   }, []);
+
+  const isBundleProduct = (p: Product) => {
+    const cat = (p.category || "").toLowerCase();
+    const name = p.name.toLowerCase();
+    return cat.includes("box") || cat.includes("bundle") || cat.includes("combo") || name.includes("box");
+  };
+
+  const featuredBundles = useMemo(() => {
+    return products.filter(isBundleProduct);
+  }, [products]);
 
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -934,6 +946,96 @@ export default function StorefrontPage() {
       </section>
 
       <main className="max-w-6xl mx-auto w-full px-4 py-6 space-y-6 flex-1">
+        {/* Featured Chop Box Bundles Highlight */}
+        {!loading && featuredBundles.length > 0 && (
+          <section className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-950 text-white rounded-2xl p-4 sm:p-6 border border-amber-400/50 shadow-md space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-emerald-700/70 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-xl bg-amber-400 text-emerald-950 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="font-extrabold text-sm sm:text-base text-amber-300">
+                    Ready-Made Chop Boxes &amp; Combo Packs
+                  </h3>
+                  <p className="text-[11px] text-emerald-100">
+                    Curated student &amp; family baskets—add a complete combo in one tap
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const bundleCat = featuredBundles[0]?.category?.trim();
+                  if (bundleCat) setSelectedCategory(bundleCat);
+                }}
+                className="self-start sm:self-auto text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-emerald-950 px-3 py-1.5 rounded-xl transition"
+              >
+                View All Boxes ({featuredBundles.length})
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {featuredBundles.slice(0, 3).map((box) => {
+                const sortedVars = [...(box.product_variants || [])].sort(
+                  (a, b) => a.price_ghc - b.price_ghc
+                );
+                const lowestPrice = sortedVars[0]?.price_ghc ?? 0;
+
+                return (
+                  <div
+                    key={box.id}
+                    className="bg-emerald-950/80 border border-emerald-700/80 rounded-xl p-4 flex flex-col justify-between space-y-3"
+                  >
+                    <div className="space-y-2.5">
+                      {box.image_url && (
+                        <div className="w-full h-36 rounded-lg overflow-hidden border border-emerald-700/80 bg-emerald-900">
+                          <img
+                            src={box.image_url}
+                            alt={box.name}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                        </div>
+                      )}
+
+                      <div className="space-y-1">
+                        <span className="inline-block bg-amber-400/20 text-amber-300 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded">
+                          Combo Box
+                        </span>
+                        <h4 className="font-extrabold text-sm text-white">{box.name}</h4>
+                        {box.notes && (
+                          <p className="text-[11px] text-emerald-200 line-clamp-2">{box.notes}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-emerald-800">
+                      <div>
+                        <span className="text-[10px] text-emerald-300 block">From</span>
+                        <span className="text-sm font-black text-amber-300">
+                          GH₵ {Number(lowestPrice).toFixed(2)}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!box.in_stock || sortedVars.length === 0}
+                        onClick={() => addToCart(box)}
+                        className="bg-amber-500 hover:bg-amber-400 disabled:bg-stone-600 text-stone-950 font-extrabold text-xs px-3 py-2 rounded-lg inline-flex items-center gap-1 transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add Box
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* Visual Measurement Guide */}
         <section className="bg-gradient-to-br from-amber-50/90 via-amber-50 to-emerald-50/40 border border-amber-200/90 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-200/70 pb-3">
@@ -1046,6 +1148,17 @@ export default function StorefrontPage() {
                   }`}
                 >
                   <div className="space-y-2.5">
+                    {product.image_url && (
+                      <div className="w-full h-40 rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+                        <img
+                          src={product.image_url}
+                          alt={product.name}
+                          className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+                          loading="lazy"
+                        />
+                      </div>
+                    )}
+
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         {product.category && (
