@@ -1,21 +1,102 @@
-.chop2door-market-bg {
-  background-color: #faf7f0;
-  background-image:
-    radial-gradient(at 0% 0%, rgba(6, 78, 59, 0.08) 0px, transparent 50%),
-    radial-gradient(at 100% 12%, rgba(245, 158, 11, 0.1) 0px, transparent 48%),
-    radial-gradient(at 50% 100%, rgba(6, 95, 70, 0.07) 0px, transparent 55%),
-    repeating-linear-gradient(
-      45deg,
-      rgba(120, 113, 108, 0.035) 0px,
-      rgba(120, 113, 108, 0.035) 1px,
-      transparent 1px,
-      transparent 14px
-    ),
-    repeating-linear-gradient(
-      -45deg,
-      rgba(6, 78, 59, 0.03) 0px,
-      rgba(6, 78, 59, 0.03) 1px,
-      transparent 1px,
-      transparent 14px
-    );
+@import "tailwindcss";
+
+:root {
+  /* Core Brand Palette (from CHOP2DOOR Storefront) */
+  --c2d-emerald-deep: #064e3b;
+  --c2d-emerald-primary: #075e42;
+  --c2d-emerald-hover: #0a7351;
+  --c2d-emerald-soft: #ecfdf5;
+  --c2d-emerald-border: #137a58;
+
+  /* Accent Gold / Amber */
+  --c2d-amber-primary: #f59e0b;
+  --c2d-amber-hover: #fbbf24;
+  --c2d-amber-soft: #fef3c7;
+  --c2d-amber-text: #92400e;
+
+  /* Crisp Surfaces & Typography */
+  --c2d-bg-canvas: #f8faf9;
+  --c2d-surface-card: #ffffff;
+  --c2d-surface-muted: #f1f5f4;
+  --c2d-border-subtle: #e2e8f0;
+  --c2d-text-main: #0f172a;
+  --c2d-text-secondary: #475569;
+  --c2d-text-muted: #64748b;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--c2d-bg-canvas);
+    color: var(--c2d-text-main);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  ::selection {
+    background-color: var(--c2d-amber-soft);
+    color: var(--c2d-emerald-deep);
+  }
+
+  /* Clean, accessible focus rings matching the emerald brand */
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--c2d-emerald-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--c2d-surface-muted);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Optional Reusable Brand Utilities */
+.c2d-hero-gradient {
+  background: linear-gradient(135deg, #064e3b 0%, #075e42 55%, #04392b 100%);
+}
+
+.c2d-card {
+  background-color: var(--c2d-surface-card);
+  border: 1px solid var(--c2d-border-subtle);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.c2d-card:hover {
+  border-color: #a7f3d0;
+  box-shadow: 0 8px 20px -6px rgba(6, 78, 59, 0.12);
+}
+
+.c2d-btn-amber {
+  background-color: var(--c2d-amber-primary);
+  color: #1c1917;
+  font-weight: 800;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.c2d-btn-amber:hover {
+  background-color: var(--c2d-amber-hover);
 }
