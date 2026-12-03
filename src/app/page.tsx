@@ -29,6 +29,7 @@ import {
   Download,
   Printer,
   FileText,
+  Sparkles,
 } from "lucide-react";
 
 type Variant = {
@@ -286,6 +287,16 @@ export default function StorefrontPage() {
     loadProducts();
   }, []);
 
+  const isBundleProduct = (p: Product) => {
+    const cat = (p.category || "").toLowerCase();
+    const name = p.name.toLowerCase();
+    return cat.includes("box") || cat.includes("bundle") || cat.includes("combo") || name.includes("box");
+  };
+
+  const featuredBundles = useMemo(() => {
+    return products.filter(isBundleProduct);
+  }, [products]);
+
   const categories = useMemo(() => {
     const set = new Set<string>(["All"]);
     products.forEach((p) => {
@@ -405,7 +416,6 @@ export default function StorefrontPage() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Emerald background
     const grad = ctx.createLinearGradient(0, 0, 1080, 1350);
     grad.addColorStop(0, "#064e3b");
     grad.addColorStop(0.55, "#065f46");
@@ -413,19 +423,16 @@ export default function StorefrontPage() {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1080, 1350);
 
-    // Gold border frame
     ctx.strokeStyle = "#fbbf24";
     ctx.lineWidth = 14;
     ctx.strokeRect(42, 42, 996, 1266);
 
-    // Top badge
     ctx.fillStyle = "#fbbf24";
     ctx.fillRect(90, 95, 310, 56);
     ctx.fillStyle = "#022c22";
     ctx.font = "900 28px Arial, sans-serif";
     ctx.fillText("CAPE COAST MARKET", 112, 133);
 
-    // Brand Title
     ctx.fillStyle = "#ffffff";
     ctx.font = "900 94px Arial, sans-serif";
     ctx.fillText("CHOP2DOOR", 90, 255);
@@ -434,13 +441,11 @@ export default function StorefrontPage() {
     ctx.font = "bold 36px Arial, sans-serif";
     ctx.fillText("Fresh Market Foodstuffs & Custom Milling", 90, 312);
 
-    // Headline
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 46px Arial, sans-serif";
     ctx.fillText("Close from work late? Skip the market", 90, 420);
     ctx.fillText("stress—we shop, mill & deliver to you!", 90, 480);
 
-    // Feature bullets box
     ctx.fillStyle = "rgba(2, 44, 34, 0.78)";
     ctx.fillRect(90, 540, 900, 420);
     ctx.strokeStyle = "#34d399";
@@ -460,7 +465,6 @@ export default function StorefrontPage() {
       ctx.fillText(line, 130, 615 + i * 74);
     });
 
-    // Bottom CTA card
     ctx.fillStyle = "#fbbf24";
     ctx.fillRect(90, 1015, 900, 225);
 
@@ -727,7 +731,6 @@ export default function StorefrontPage() {
       return;
     }
 
-    // Persist customer details, delivery notes & last basket in localStorage
     const updatedProfile: SavedCustomerProfile = {
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
@@ -918,6 +921,83 @@ export default function StorefrontPage() {
       </section>
 
       <main className="max-w-6xl mx-auto w-full px-4 py-6 space-y-6 flex-1">
+        {/* Featured Chop Box Bundles Highlight */}
+        {!loading && featuredBundles.length > 0 && (
+          <section className="bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-950 text-white rounded-2xl p-4 sm:p-6 border border-amber-400/50 shadow-md space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-emerald-700/70 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-xl bg-amber-400 text-emerald-950 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="font-extrabold text-sm sm:text-base text-amber-300">
+                    Ready-Made Chop Boxes &amp; Combo Packs
+                  </h3>
+                  <p className="text-[11px] text-emerald-100">
+                    Curated student &amp; family baskets—add a complete combo in one tap
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const bundleCat = featuredBundles[0]?.category?.trim();
+                  if (bundleCat) setSelectedCategory(bundleCat);
+                }}
+                className="self-start sm:self-auto text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-emerald-950 px-3 py-1.5 rounded-xl transition"
+              >
+                View All Boxes ({featuredBundles.length})
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {featuredBundles.slice(0, 3).map((box) => {
+                const sortedVars = [...(box.product_variants || [])].sort(
+                  (a, b) => a.price_ghc - b.price_ghc
+                );
+                const lowestPrice = sortedVars[0]?.price_ghc ?? 0;
+
+                return (
+                  <div
+                    key={box.id}
+                    className="bg-emerald-950/80 border border-emerald-700/80 rounded-xl p-4 flex flex-col justify-between space-y-3"
+                  >
+                    <div className="space-y-1">
+                      <span className="inline-block bg-amber-400/20 text-amber-300 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded">
+                        Combo Box
+                      </span>
+                      <h4 className="font-extrabold text-sm text-white">{box.name}</h4>
+                      {box.notes && (
+                        <p className="text-[11px] text-emerald-200 line-clamp-2">{box.notes}</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-emerald-800">
+                      <div>
+                        <span className="text-[10px] text-emerald-300 block">From</span>
+                        <span className="text-sm font-black text-amber-300">
+                          GH₵ {Number(lowestPrice).toFixed(2)}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!box.in_stock || sortedVars.length === 0}
+                        onClick={() => addToCart(box)}
+                        className="bg-amber-500 hover:bg-amber-400 disabled:bg-stone-600 text-stone-950 font-extrabold text-xs px-3 py-2 rounded-lg inline-flex items-center gap-1 transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add Box
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* Visual Measurement Guide */}
         <section className="bg-gradient-to-br from-amber-50/90 via-amber-50 to-emerald-50/40 border border-amber-200/90 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-amber-200/70 pb-3">
@@ -1307,7 +1387,6 @@ export default function StorefrontPage() {
             </div>
 
             <div className="p-5 space-y-4">
-              {/* Visual Mini Flyer Preview */}
               <div className="bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-950 text-white rounded-2xl p-5 border-2 border-amber-400 space-y-3 shadow-md">
                 <div className="flex items-center justify-between">
                   <span className="bg-amber-400 text-emerald-950 font-black text-[10px] px-2.5 py-0.5 rounded">
@@ -1458,7 +1537,6 @@ export default function StorefrontPage() {
                     </span>
                   </div>
 
-                  {/* Visual Progress Steps */}
                   <div className="space-y-2">
                     {[
                       "Awaiting MoMo Verification",
@@ -1495,7 +1573,6 @@ export default function StorefrontPage() {
                     })}
                   </div>
 
-                  {/* Itemized Digital Receipt Breakdown */}
                   {trackedOrder.items_summary && trackedOrder.items_summary.length > 0 && (
                     <div className="bg-white border border-stone-200 rounded-xl p-3 space-y-2">
                       <div className="flex items-center justify-between text-[11px] font-extrabold text-emerald-950 border-b border-stone-100 pb-1.5">
@@ -1638,7 +1715,6 @@ export default function StorefrontPage() {
                 </div>
               ) : (
                 <>
-                  {/* Cart Items List */}
                   <div className="space-y-2.5">
                     {cart.map((item) => (
                       <div
@@ -1692,7 +1768,6 @@ export default function StorefrontPage() {
                     </span>
                   </div>
 
-                  {/* Checkout Form */}
                   <form onSubmit={handleCheckout} className="space-y-3.5">
                     <div className="flex items-center justify-between border-b border-stone-200 pb-1.5">
                       <h3 className="font-extrabold text-sm text-stone-900">
@@ -1788,7 +1863,6 @@ export default function StorefrontPage() {
                       />
                     </div>
 
-                    {/* Customer Delivery Notes & Substitution Preference */}
                     <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2.5 text-xs">
                       <div>
                         <label className="block text-[11px] font-bold text-stone-700 mb-1">
@@ -1835,7 +1909,6 @@ export default function StorefrontPage() {
                       </div>
                     </div>
 
-                    {/* GPS Pin Capture */}
                     <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
@@ -1863,7 +1936,6 @@ export default function StorefrontPage() {
                       {gpsError && <p className="text-[11px] text-red-600">{gpsError}</p>}
                     </div>
 
-                    {/* MoMo Payment Instructions with One-Tap Copy */}
                     <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 space-y-2.5 text-xs">
                       <div className="flex items-center gap-1.5 font-extrabold text-amber-950">
                         <ShieldCheck className="w-4 h-4 text-amber-700" />
