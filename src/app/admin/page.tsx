@@ -117,8 +117,7 @@ function toGhanaIntlPhone(raw: string) {
 
 export default function AdminDashboard() {
   const [unlocked, setUnlocked] = useState(false);
-  const [maskedAdminPhone, setMaskedAdminPhone] = useState("050****765");
-  const [adminPhone, setAdminPhone] = useState("0506680765");
+  const [adminPhone, setAdminPhone] = useState("");
   const [pinInput, setPinInput] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -139,7 +138,7 @@ export default function AdminDashboard() {
   const [currentPinInput, setCurrentPinInput] = useState("");
   const [newPinInput, setNewPinInput] = useState("");
   const [confirmPinInput, setConfirmPinInput] = useState("");
-  const [editAdminPhone, setEditAdminPhone] = useState("0506680765");
+  const [editAdminPhone, setEditAdminPhone] = useState("");
   const [changingPin, setChangingPin] = useState(false);
   const [changePinError, setChangePinError] = useState<string | null>(null);
 
@@ -186,26 +185,6 @@ export default function AdminDashboard() {
   const [expenseEdits, setExpenseEdits] = useState<Record<number, ExpenseDraft>>({});
   const [savingExpenseId, setSavingExpenseId] = useState<number | null>(null);
   const [profitPeriod, setProfitPeriod] = useState<"7d" | "30d" | "all">("7d");
-
-  const fetchMaskedPhone = async () => {
-    try {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "get_masked_phone" }),
-      });
-      const data = await res.json();
-      if (data?.maskedPhone) {
-        setMaskedAdminPhone(data.maskedPhone);
-      }
-    } catch {
-      // Fallback to default mask
-    }
-  };
-
-  useEffect(() => {
-    fetchMaskedPhone();
-  }, []);
 
   const loadAllData = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -312,7 +291,7 @@ export default function AdminDashboard() {
       if (!res.ok || !data?.ok) {
         setOtpNotice({
           type: "error",
-          text: data?.error || "Could not generate OTP.",
+          text: data?.error || "Phone number does not match registered admin number.",
         });
         return;
       }
@@ -321,7 +300,7 @@ export default function AdminDashboard() {
       setOtpSent(true);
       setOtpNotice({
         type: "success",
-        text: `OTP generated for ${data.maskedPhone || maskedAdminPhone}. Tap "Send OTP to My WhatsApp" below to receive it on your phone.`,
+        text: 'OTP generated! Tap "Send OTP to My WhatsApp" below to receive it on your registered phone.',
       });
       if (data.waUrl) {
         window.open(data.waUrl, "_blank", "noopener,noreferrer");
@@ -415,7 +394,7 @@ export default function AdminDashboard() {
       return;
     }
     if (cleanPhone.replace(/\D/g, "").length < 9) {
-      setChangePinError("Enter a valid Ghana recovery phone number (e.g. 0506680765).");
+      setChangePinError("Enter a valid recovery phone number.");
       return;
     }
 
@@ -440,7 +419,6 @@ export default function AdminDashboard() {
       }
 
       setAdminPhone(cleanPhone);
-      await fetchMaskedPhone();
       setChangePinOpen(false);
       setCurrentPinInput("");
       setNewPinInput("");
@@ -1251,7 +1229,7 @@ export default function AdminDashboard() {
                   Admin Phone OTP Verification
                 </p>
                 <p className="text-[11px] text-amber-900">
-                  Registered number: <strong>{maskedAdminPhone}</strong>
+                  Enter the registered admin phone number to generate a 6-digit reset OTP.
                 </p>
               </div>
 
@@ -1263,8 +1241,9 @@ export default function AdminDashboard() {
                     </label>
                     <input
                       type="tel"
+                      autoComplete="off"
                       required
-                      placeholder="e.g. 0506680765"
+                      placeholder="Enter registered admin phone number"
                       value={verifyPhoneInput}
                       onChange={(e) => setVerifyPhoneInput(e.target.value)}
                       className="w-full border border-stone-300 rounded-xl px-3.5 py-2.5 font-bold"
@@ -1299,7 +1278,7 @@ export default function AdminDashboard() {
                       className="w-full inline-flex items-center justify-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold py-2.5 px-3 rounded-xl transition"
                     >
                       <MessageCircle className="w-4 h-4" />
-                      Send OTP to My WhatsApp ({maskedAdminPhone})
+                      Send OTP to My WhatsApp
                     </a>
                   )}
 
@@ -2613,7 +2592,7 @@ export default function AdminDashboard() {
                 <input
                   type="tel"
                   required
-                  placeholder="e.g. 0506680765"
+                  placeholder="Enter admin phone number"
                   value={editAdminPhone}
                   onChange={(e) => setEditAdminPhone(e.target.value)}
                   className="w-full border border-stone-300 rounded-xl px-3 py-2.5 font-bold"
