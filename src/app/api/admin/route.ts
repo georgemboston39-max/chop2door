@@ -2,10 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 function getAdminSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    throw new Error(
+      "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in server environment variables."
+    );
+  }
+
   return createClient(url, serviceKey, {
-    auth: { persistSession: false },
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 }
 
@@ -28,12 +35,18 @@ export async function POST(req: NextRequest) {
     const action = String(body?.action || "");
     const supabase = getAdminSupabase();
 
-    // Load current admin settings safely on the server
-    const { data: settings } = await supabase
+    const { data: settings, error: readErr } = await supabase
       .from("admin_settings")
       .select("pin_code, admin_phone, reset_otp, otp_expires_at")
       .eq("id", 1)
       .maybeSingle();
+
+    if (readErr) {
+      return NextResponse.json(
+        { error: `Database error reading admin_settings: ${readErr.message}` },
+        { status: 500 }
+      );
+    }
 
     const currentPin = String(settings?.pin_code || "2026").trim();
     const currentPhone = String(settings?.admin_phone || "0506680765").trim();
